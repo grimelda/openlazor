@@ -4,6 +4,14 @@ import { colorSpec } from './colors.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
+/** Color speed 0-100 % (0 = slowest) to the laser's 8-63. On this laser a higher number is slower
+ *  (8 is the fastest), unless "reverse" is set in Fine-tune. The low end gets more resolution. */
+export function colorSpeedToDevice(pct) {
+  const t = Math.max(0, Math.min(100, pct)) / 100;
+  const k = Math.round(55 * Math.pow(t, 1.6));            // 0..55, gentle at the slow end
+  return localStorage.getItem('ol.csReverse') === '1' ? 8 + k : 63 - k;
+}
+
 /**
  * Final run parameters = base look, then step overrides, then master.
  * Brightness and size are percentages; speed is a percentage of autoSpeed.
@@ -20,12 +28,13 @@ export function finalParams(base, look = {}, m = {}) {
   if (look.rotateZ != null) p.rotateZ = look.rotateZ;
   const color = look.color ?? m.color ?? 0;
   const spec = colorSpec(color);
+  const cs = colorSpeedToDevice(look.cspeed ?? m.cspeed ?? 30);
   if (spec.mode === 'flow') {
     p.colorMode = clamp(look.flow ?? m.flow ?? 8, 8, 63);
-    p.colorSpeed = clamp(look.colorSpeed ?? m.colorSpeed ?? 8, 8, 63);
+    p.colorSpeed = cs;
   } else {
     p.colorMode = spec.mode;
-    p.colorSpeed = clamp(m.colorSpeed ?? 8, 8, 63);
+    p.colorSpeed = cs;
   }
   p._colorFunc = spec.func; // device setting: 11 = original colors, 8-12 = color mixes
   if (spec.func != null) p.runColorMode = spec.func;

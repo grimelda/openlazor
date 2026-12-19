@@ -55,14 +55,14 @@ export function libraryOptions() {
 }
 
 // ---------- master ----------
-const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, colorSpeed: 8, flow: 8, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
+const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, cspeed: 30, flow: 8, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
 delete master.fps; delete master.scan;   // moved to Fine-tune look
 const lengthFactor = () => master.length || 1;
 const saveMaster = () => localStorage.setItem('ol.master2', JSON.stringify(master));
 const MASTER_UI = [
   ['#mBright', 'brightness', (v) => v + '%'], ['#mSize', 'size', (v) => v + '%'],
   ['#mSpeed', 'speed', (v) => v + '%'], ['#mLength', 'length', (v) => '×' + v],
-  ['#mColor', 'colorSpeed', String],
+  ['#mColor', 'cspeed', (v) => v + '%'],
 ];
 const masterPicker = colorPicker(master.color, (v) => {
   master.color = v ?? 0; saveMaster(); resendLook();   // master color is applied on the laser only; tiles keep the steps' own colors
@@ -75,7 +75,7 @@ for (const [sel, key, fmt] of MASTER_UI) {
   el.value = master[key];
   out.textContent = fmt(master[key]);
   // slow-changing color settings are only sent when you let go: every write blanks the laser briefly
-  const live = key !== 'colorSpeed';
+  const live = key !== 'cspeed';
   el.addEventListener('input', () => {
     master[key] = +el.value;
     out.textContent = fmt(master[key]);
@@ -282,6 +282,8 @@ for (const [key, label, min, max, names] of PARAM_UI) {
   }
 }
 $('#btnSendParams').addEventListener('click', () => { resendLook(); });
+$('#csReverse').checked = localStorage.getItem('ol.csReverse') === '1';
+$('#csReverse').addEventListener('change', (e) => { localStorage.setItem('ol.csReverse', e.target.checked ? '1' : '0'); resendLook(); });
 $('#btnResetParams').addEventListener('click', () => {
   for (const [key] of PARAM_UI) setParam(key, DEFAULTS[key]);
   liveParam();

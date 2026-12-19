@@ -4,12 +4,12 @@
 import { colorPicker } from './colors.js';
 import { styleOf, iconCss, FLOW_MIN, FLOW_MAX } from './flow.js';
 
-export const VARY_STEPS = [0, 0.25, 0.5];
+export const VARY_STEPS = [0, 0.33, 0.5, 0.9];
 export const defaults = () => ({
-  brightness: 100, size: 100, speed: 100, stepLength: 8, colorSpeed: null,
+  brightness: 100, size: 100, speed: 100, stepLength: 8, cspeed: null,
   color: null,                                   // null = from the steps
   flowMode: 'steps', flows: [], flow: 12, cycle: false,   // steps | cycle | single
-  vary: { brightness: 0, size: 0, speed: 0, length: 0, colorSpeed: 0 },
+  vary: { brightness: 0, size: 0, speed: 0, length: 0, cspeed: 0 },
 });
 
 /** Make sure a timeline has settings; old steps get a length factor from their seconds. */
@@ -19,13 +19,16 @@ export function ensure(tl) {
   tl.settings = Object.assign(tl.settings || {}, { ...d, ...(tl.settings || {}), vary: { ...d.vary, ...(tl.settings?.vary || {}) } });
   Object.defineProperty(tl.settings, '_ok', { value: true, enumerable: false });
   for (const it of tl.items) {
-    if (it.factor == null) it.factor = Math.max(0.25, Math.min(4, Math.round(((it.seconds || tl.settings.stepLength) / tl.settings.stepLength) * 4) / 4));
+    if (it.factor == null) {
+      const want = (it.seconds || tl.settings.stepLength) / tl.settings.stepLength;
+      it.factor = [0.3, 0.7, 1, 1.5, 3].reduce((best, f) => (Math.abs(f - want) < Math.abs(best - want) ? f : best), 1);
+    }
   }
   return tl.settings;
 }
 
 // ---------- modulation ----------
-const PHASE = { brightness: 0, size: 0.37, speed: 0.71, length: 0.19, colorSpeed: 0.53 };
+const PHASE = { brightness: 0, size: 0.37, speed: 0.71, length: 0.19, cspeed: 0.53 };
 /** LFO value for step number n of a run: a slow sine (8 steps per cycle) with a little wobble, in -1..1. */
 function lfo(n, key) {
   const p = n / 8 + PHASE[key];
@@ -59,8 +62,8 @@ export function lookFor(tl, item, mod = {}) {
   scale('size', 'size'); scale('speed', 'speed');
   if (s.color != null) look.color = s.color;
   if (mod.flow != null) { look.color = 'flow'; look.flow = mod.flow; }
-  const cs = s.colorSpeed ?? look.colorSpeed;
-  if (cs != null) look.colorSpeed = Math.max(8, Math.min(63, Math.round(cs * (mod.colorSpeed ?? 1))));
+  const cs = s.cspeed ?? look.cspeed;
+  if (cs != null) look.cspeed = Math.max(0, Math.min(100, Math.round(cs * (mod.cspeed ?? 1))));
   return look;
 }
 
@@ -69,7 +72,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 
 function varyButton(s, key, onChange) {
   const b = el('button', { type: 'button', className: 'vary', title: 'Variance: drifts this value from step to step (like an LFO). Click to change.' });
-  const draw = () => { const v = s.vary[key] || 0; b.textContent = v ? `±${v * 100}%` : '±0'; b.classList.toggle('on', v > 0); };
+  const draw = () => { const v = s.vary[key] || 0; b.textContent = v ? `±${Math.round(v * 100)}%` : '±0'; b.classList.toggle('on', v > 0); };
   b.addEventListener('click', () => { const i = VARY_STEPS.indexOf(s.vary[key] || 0); s.vary[key] = VARY_STEPS[(i + 1) % VARY_STEPS.length]; draw(); onChange(); });
   draw();
   return b;
@@ -145,18 +148,18 @@ export function panel(tl, onChange) {
     ['size', 'Size', 10, 150, 1, (v) => v + '%', 'look'],
     ['speed', 'Speed', 10, 300, 1, (v) => v + '%', 'look'],
     ['stepLength', 'Step', 1, 60, 0.5, (v) => v + 's', 'length', 'length'],
-    ['colorSpeed', 'Color spd', 8, 63, 1, (v) => (v == null ? 'steps' : v), 'color'],
+    ['cspeed', 'Color spd', 0, 100, 1, (v) => (v == null ? 'steps' : v + '%'), 'color'],
   ];
   for (const [key, label, min, max, step, fmt, kind, varyKey = key] of SL) {
     const v = el('span', { className: 'v', textContent: fmt(s[key]) });
-    const r = el('input', { type: 'range', className: 'vert', min, max, step, value: s[key] ?? 8 });
+    const r = el('input', { type: 'range', className: 'vert', min, max, step, value: s[key] ?? 30 });
     r.addEventListener('input', () => { s[key] = +r.value; v.textContent = fmt(s[key]); if (kind !== 'color') onChange(kind); });
     // color speed blanks the laser on each write, so only on release
     r.addEventListener('change', () => { if (kind === 'color') onChange('look'); });
     const col = el('div', { className: 'vs' }, v, r, el('small', { textContent: label }), varyButton(s, varyKey, () => onChange(kind === 'length' ? 'length' : 'look')));
-    if (key === 'colorSpeed') {
+    if (key === 'cspeed') {
       v.title = 'Double-click to go back to the steps\' own color speed';
-      v.addEventListener('dblclick', () => { s.colorSpeed = null; v.textContent = fmt(null); onChange('look'); });
+      v.addEventListener('dblclick', () => { s.cspeed = null; v.textContent = fmt(null); onChange('look'); });
     }
     box.appendChild(col);
   }

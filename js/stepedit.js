@@ -65,10 +65,17 @@ export function open(original, context) {
 
   // --- length: a factor of the timeline's step length ---
   item.factor ??= 1;
-  const dur = el('input', { type: 'range', min: 0.25, max: 4, step: 0.25, value: item.factor });
-  const durV = el('span', { className: 'v', textContent: '×' + item.factor });
-  dur.addEventListener('input', () => { item.factor = +dur.value; durV.textContent = '×' + dur.value; });
-  body.appendChild(el('label', { className: 'edrow', title: 'Multiplies the step length set in the timeline settings' }, el('span', { textContent: 'Length factor' }), dur, durV));
+  const facs = el('div', { className: 'facs' });
+  const drawF = () => {
+    facs.innerHTML = '';
+    for (const f of [0.3, 0.7, 1, 1.5, 3]) {
+      const b = el('button', { type: 'button', textContent: '×' + f, className: Math.abs((item.factor ?? 1) - f) < 1e-6 ? 'on' : '' });
+      b.addEventListener('click', (e) => { e.preventDefault(); item.factor = f; drawF(); });
+      facs.appendChild(b);
+    }
+  };
+  drawF();
+  body.appendChild(el('div', { className: 'edrow', title: 'Multiplies the step length set in the timeline settings' }, el('span', { textContent: 'Length factor' }), facs));
 
   // --- look: sliders always active; untouched = follows master ---
   for (const [key, label, min, max, unit, dflt] of FIELDS) {
@@ -90,13 +97,13 @@ export function open(original, context) {
   // --- color: click several to combine; M = follow master ---
   const picker = colorPicker(item.look.color, (v) => { item.look.color = v ?? null; redraw(); changedLook(); }, { master: true });
   const flowRow = el('div', { className: 'edrow' });
-  const fspeed = el('input', { type: 'range', min: 8, max: 63, value: item.look.colorSpeed ?? 8 });
-  const fspeedV = el('span', { className: 'v', textContent: item.look.colorSpeed ?? 'master' });
+  const fspeed = el('input', { type: 'range', min: 0, max: 100, value: item.look.cspeed ?? 30 });
+  const fspeedV = el('span', { className: 'v', textContent: item.look.cspeed != null ? item.look.cspeed + '%' : 'master' });
   // flow style and color speed switch this step to color flow (the only mode where they work)
   const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; picker.setValue('flow'); redraw(); } };
   const flow = flowPicker(item.look.flow ?? 8, (n) => { item.look.flow = n; toFlow(); changedLook(); });
-  fspeed.addEventListener('input', () => { fspeedV.textContent = fspeed.value; });
-  fspeed.addEventListener('change', () => { item.look.colorSpeed = +fspeed.value; toFlow(); changedLook(); });   // on release: each write blanks the laser
+  fspeed.addEventListener('input', () => { fspeedV.textContent = fspeed.value + '%'; });
+  fspeed.addEventListener('change', () => { item.look.cspeed = +fspeed.value; toFlow(); changedLook(); });   // on release: each write blanks the laser
   flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV);
   body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
 

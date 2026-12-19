@@ -89,10 +89,12 @@ export function render() {
 
     const row = document.createElement('div'); row.className = 'dur';
     // length = timeline step length x this factor
-    const r = Object.assign(document.createElement('input'), { type: 'range', min: 0.25, max: 4, step: 0.25, value: it.factor ?? 1, title: 'Length factor of the timeline step length' });
-    const v = document.createElement('span'); v.className = 'durv'; v.textContent = durText(it);
-    for (const ev of ['click', 'dblclick', 'mousedown', 'pointerdown']) r.addEventListener(ev, (e) => e.stopPropagation());
-    r.addEventListener('input', () => { it.factor = +r.value; v.textContent = durText(it); save(); renderTotals(); });
+    const r = Object.assign(document.createElement('button'), { className: 'factor', title: 'Length factor of the timeline step length (click to change)' });
+    const v = document.createElement('span'); v.className = 'durv';
+    const show = () => { r.textContent = '×' + (it.factor ?? 1); v.textContent = fmt(TLS.seconds(current, it) * ctx.lengthFactor()); };
+    for (const ev of ['dblclick', 'mousedown', 'pointerdown']) r.addEventListener(ev, (e) => e.stopPropagation());
+    r.addEventListener('click', (e) => { e.stopPropagation(); it.factor = nextFactor(it.factor); show(); save(); renderTotals(); });
+    show();
     row.append(r, v); d.appendChild(row);
 
     const prog = document.createElement('div'); prog.className = 'prog'; prog.innerHTML = '<i></i><b></b>'; d.appendChild(prog);
@@ -128,7 +130,9 @@ export function render() {
   tick();
 }
 
-const durText = (it) => `×${it.factor ?? 1} · ${fmt(TLS.seconds(current, it) * ctx.lengthFactor())}`;
+export const FACTORS = [0.3, 0.7, 1, 1.5, 3];
+const nextFactor = (f = 1) => FACTORS.find((x) => x > f + 1e-6) ?? FACTORS[0];
+const durText = (it) => fmt(TLS.seconds(current, it) * ctx.lengthFactor());
 function relabel() {
   document.querySelectorAll('#tlGrid .preset').forEach((el) => {
     const it = current.items.find((i) => i.id === el.dataset.id);
@@ -179,7 +183,7 @@ function fieldMenu(anchor) {
   const shuffle = () => { for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; } };
   showMenu(anchor, [
     { label: 'All steps the same length (×1)', action: () => { items.forEach((i) => { i.factor = 1; }); save(); render(); } },
-    { label: 'Scale all length factors…', action: () => { const v = parseFloat(prompt('Multiply every length factor by', '1.5')); if (v > 0) { items.forEach((i) => { i.factor = Math.max(0.25, Math.round((i.factor ?? 1) * v * 4) / 4); }); save(); render(); } } },
+    { label: 'Scale all length factors…', action: () => { const v = parseFloat(prompt('Multiply every length factor by', '1.5')); if (v > 0) { items.forEach((i) => { i.factor = Math.max(0.1, Math.round((i.factor ?? 1) * v * 10) / 10); }); save(); render(); } } },
     { label: 'Reset timeline settings', action: () => { current.settings = TLS.defaults(); TLS.ensure(current); panelFor = null; save(); render(); ctx.resendLook(); } },
     { label: 'Shuffle order', action: () => { shuffle(); save(); render(); } },
     { label: 'Reverse order', action: () => { items.reverse(); save(); render(); } },

@@ -125,7 +125,7 @@ button.small { padding:2px 8px; font-size:12px; }
 .switch input:checked + i::after { left:19px; background:var(--acc); box-shadow:0 0 8px var(--acc); }
 .switch input:disabled + i { opacity:.4; }
 /* scrollable step fields */
-.presets.scroll { max-height:max(320px, calc(100vh - 290px)); overflow:auto; padding:2px; overscroll-behavior:contain; }
+.presets.scroll { padding:2px; }
 /* tile controls */
 .preset .more { position:absolute; bottom:auto; top:4px; right:4px; padding:0 7px; font-size:14px; line-height:20px; background:rgba(13,17,23,.85); border-color:transparent; opacity:.75; }
 .preset:hover .more, .preset.selected .more { opacity:1; border-color:var(--line); }
@@ -198,3 +198,8 @@ input[type=range].vert { writing-mode:vertical-lr; direction:rtl; width:22px; he
 .fbtn i.steps, .fitem i.steps { background:repeating-linear-gradient(45deg,#30363d 0 4px,#161b22 4px 8px); }
 .fitem.insel { border-color:#6e56cf; }
 .preset .dur span.durv { width:auto; white-space:nowrap; }
+
+.preset .factor { padding:1px 7px; font-size:12px; border-radius:999px; }
+.preset .dur { justify-content:space-between; }
+.facs { display:flex; gap:4px; }
+.facs button.on { background:var(--acc); color:#04231a; border-color:var(--acc); }
