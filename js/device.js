@@ -334,15 +334,31 @@ export class Laser extends EventTarget {
     return all;
   }
 
-  async readPattern(lib, idx, palette, maxChunks = 200) {
-    let acc = null;
-    for (let guard = 0; guard < maxChunks; guard++) {
-      const r = P.parsePattern(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PATTERN_LIB_DATA,
-        P.payload.pattern(lib, idx, acc ? acc.points.length : 1), LO), palette);
-      if (!r) break;
-      if (acc) acc.points.push(...r.points); else acc = r;
-      if (r.points.length === 0 || acc.points.length >= acc.pointTotal) break;
+  /**
+   * Read a pattern's first frame for a preview. Small patterns are read whole; big ones are sampled:
+   * a few chunks spread over the path (each chunk is ~45 points), so a preview costs at most ~8 round trips.
+   */
+  async readPattern(lib, idx, palette, maxChunks = 8) {
+    const read = (offset) => this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PATTERN_LIB_DATA, P.payload.pattern(lib, idx, offset), LO)
+      .then((r) => P.parsePattern(r, palette));
+    const acc = await read(1);
+    if (!acc || !acc.points.length) return acc;
+    const per = acc.points.length;
+    if (acc.pointTotal <= per * maxChunks) {
+      while (acc.points.length < acc.pointTotal) {
+        const r = await read(acc.points.length);
+        if (!r || !r.points.length) break;
+        acc.points.push(...r.points);
+      }
+      return acc;
     }
+    for (let j = 1; j < maxChunks; j++) {
+      const r = await read(Math.round((j * acc.pointTotal) / maxChunks));
+      if (!r || !r.points.length) break;
+      r.points[0].start = true;            // don't join the samples with a line
+      acc.points.push(...r.points);
+    }
+    acc.sampled = true;
     return acc;
   }
 }

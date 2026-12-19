@@ -24,6 +24,8 @@ export async function loadCache() {
     Object.assign(cache, await store.loadAll());
     // previews before v4 lost the segment-start flags: drop them so they are read again
     for (const k of Object.keys(cache)) if (k.startsWith('pat:')) dropCache(k);
+    // older previews kept thousands of points: slim them once
+    for (const [k, v] of Object.entries(cache)) if (k.startsWith('pt:') && v?.pts?.length > 300) setCache(k, { ...v, pts: R.thin(v.pts, 300) });
     const old = localStorage.getItem('ol.cache3');           // migrate from localStorage
     if (old) { for (const [k, v] of Object.entries(JSON.parse(old))) if (!(k in cache) && !k.startsWith('pat:')) setCache(k, v); localStorage.removeItem('ol.cache3'); }
   } catch (e) { console.warn('cache unavailable', e); }
@@ -118,8 +120,7 @@ function renderItem(canvas, item, size) {
   const g = canvas.getContext('2d');
   const W = canvas.width = canvas.height = size;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
-  g.shadowBlur = 3;
-  const frames = framesOf(item);
+    const frames = framesOf(item);
   if (!frames.length || frames.every((f) => !f)) {
     g.fillStyle = '#30363d'; g.font = '12px system-ui'; g.textAlign = 'center';
     g.fillText(frames.length ? '…' : 'loading', W / 2, W / 2 + 4); return;
@@ -136,20 +137,37 @@ export function drawItem(canvas, item, size = 112) {
   // key includes which of the needed patterns are loaded, so a tile is redrawn only when one arrives
   const have = patternsOf(item).map(([l, i]) => (cache[`pt:${l}.${i}`] ? 1 : 0)).join('');
   const key = JSON.stringify([item.page, item.n, item.kind, item.parts, item.channels, item.look?.color, size, have, !!cache[`eff:${item.page}`]]);
-  let img = drawn.get(key);
-  if (!img) {
-    img = document.createElement('canvas');
-    renderItem(img, item, size);
-    drawn.set(key, img); if (drawn.size > 800) drawn.delete(drawn.keys().next().value);
-  }
   canvas.width = canvas.height = size;
-  canvas.getContext('2d').drawImage(img, 0, 0);
+  const img = drawn.get(key);
+  if (img) { canvas.getContext('2d').drawImage(img, 0, 0); return; }
+  // not drawn yet: do it in small time slices so the page stays responsive
+  const g = canvas.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, size, size);
+  drawQueue.push({ canvas, item, size, key });
+  if (!drawScheduled) { drawScheduled = true; requestAnimationFrame(drainDraws); }
+}
+const drawQueue = [];
+let drawScheduled = false;
+function drainDraws() {
+  const until = performance.now() + 8;
+  while (drawQueue.length && performance.now() < until) {
+    const { canvas, item, size, key } = drawQueue.shift();
+    if (!canvas.isConnected) continue;          // tile was replaced meanwhile
+    let img = drawn.get(key);
+    if (!img) {
+      img = document.createElement('canvas');
+      renderItem(img, item, size);
+      drawn.set(key, img); if (drawn.size > 800) drawn.delete(drawn.keys().next().value);
+    }
+    canvas.getContext('2d').drawImage(img, 0, 0);
+  }
+  drawScheduled = drawQueue.length > 0;
+  if (drawScheduled) requestAnimationFrame(drainDraws);
 }
 
 function toThumb(pat) {
   // keep every point (moves matter); state 1 = move without drawing (blank or segment start)
   const rows = pat.points.map((p) => [p.x, p.y, ...p.rgb, p.blank || p.start ? 1 : 0]);
-  return { frames: pat.frameTotal, points: pat.pointTotal, pts: R.thin(rows, 600) };
+  return { frames: pat.frameTotal, points: pat.pointTotal, pts: R.thin(rows, 300) };
 }
 
 // ---------- rendering ----------
@@ -289,6 +307,15 @@ async function ensureEffect(page) {
   }])));
 }
 
+/** Wait until the laser is left alone: no timeline playing and nothing sent for 4 s.
+ *  Reading pattern data makes the laser stutter (the vendor app even switches it off while syncing). */
+async function quiet(alive) {
+  while (alive() && (ctx.player.state === 'playing' || Date.now() - ctx.lastPlayAt() < 4000)) {
+    ctx.setStatus('Previews wait until the laser is idle', 'busy');
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 async function ensurePattern(lib, idx) {
   const k = `pt:${lib}.${idx}`;
   if (cache[k]) return false;
@@ -310,12 +337,12 @@ async function startBackground() {
     if (page != null && libInfo(page).kind === 'effect') effPages.add(page);
     for (const p of effPages) {
       if (!alive()) return;
-      if (!cache[`eff:${p}`]) { ctx.setStatus('Reading effect library…', 'busy'); await ensureEffect(p); refresh(); }
+      if (!cache[`eff:${p}`]) { await quiet(alive); ctx.setStatus('Reading effect library…', 'busy'); await ensureEffect(p); refresh(); }
     }
     // then the previews: what is playing first, then the timeline, then the open library
     const want = [];
     for (const it of urgent) {
-      if (it.kind === 'effect' && !cache[`eff:${it.page}`]) { await ensureEffect(it.page); refresh(); }
+      if (it.kind === 'effect' && !cache[`eff:${it.page}`]) { await quiet(alive); await ensureEffect(it.page); refresh(); }
       want.push(...patternsOf(it));
     }
     urgent.length = 0;
@@ -323,6 +350,8 @@ async function startBackground() {
     for (const it of currentItems()) want.push(...patternsOf(it));
     const todo = [...new Map(want.map(([l, i]) => [`${l}.${i}`, [l, i]])).values()].filter(([l, i]) => !cache[`pt:${l}.${i}`]);
     for (let k = 0; k < todo.length && alive(); k++) {
+      await quiet(alive);
+      if (!alive()) break;
       ctx.setStatus(`Previews ${k + 1}/${todo.length} (background)`, 'busy');
       if (await ensurePattern(...todo[k])) refresh();
     }

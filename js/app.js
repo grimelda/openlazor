@@ -98,7 +98,9 @@ $('#mOn').addEventListener('change', () => guard(async () => {
 
 // ---------- sending ----------
 /** Send an item (library entry or timeline step) to the laser with its look. */
+let lastPlayAt = 0;
 async function sendItem(item) {
+  lastPlayAt = Date.now();
   await laser.setRunParams(finalParams(runParams, item.look, master));
   if (item.channels?.length) await laser.playChannels(item.channels, (item.seconds || 5) * 1000);
   else await laser.playPreset(item.page, item.n);
@@ -124,6 +126,7 @@ let lookBusy = false, lookAgain = false;
 function resendLook() {
   localStorage.setItem('ol.run2', JSON.stringify(runParams));
   if (!laser.connected) return;
+  lastPlayAt = Date.now();   // counts as using the laser: background reads wait
   if (lookBusy) { lookAgain = true; return; }
   lookBusy = true;
   (async () => {
@@ -420,6 +423,7 @@ if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'
 
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
+  lastPlayAt: () => lastPlayAt,
   lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),
   updateItem: (item) => TL.updateItem(item),

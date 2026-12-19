@@ -7,7 +7,7 @@ const BASE = PALETTE.slice(1, 8);           // white, red, yellow, green, cyan, 
 const RGB3 = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
 
 /** From a cached thumb ([x,y,r,g,b,state] rows) to point objects, merging repeated points like the vendor app. */
-export const MAX_POINTS = 400;
+export const MAX_POINTS = 250;
 /** Thin out a long point list for a thumbnail, keeping every "move" so shapes don't get joined up. */
 export function thin(rows, max = MAX_POINTS) {
   if (!rows || rows.length <= max) return rows || [];
@@ -210,27 +210,32 @@ export function tint(pts, mask) {
   });
 }
 
-/** Draw points into a square cell, like the vendor canvas: lines into every point not marked 64, dots for lone points. */
+/** Draw points into a square cell, like the vendor canvas: lines into every point not marked 64, dots for lone points.
+ *  No glow effects and one path per color run, so even busy previews draw in well under a millisecond. */
 export function drawPoints(g, pts, x0, y0, W) {
   g.save();
   g.beginPath(); g.rect(x0, y0, W, W); g.clip();
   g.fillStyle = '#000'; g.fillRect(x0, y0, W, W);
   if (!pts.length) { g.restore(); return; }
-  const s = W / 255, lw = Math.max(1, W / 110), dot = Math.max(1.2, W / 80);
-  g.lineWidth = lw; g.lineCap = 'round';
+  const s = W / 255, dot = Math.max(1, W / 90);
+  g.lineWidth = Math.max(1, W / 110); g.lineCap = 'round'; g.lineJoin = 'round';
+  const lit = (c) => c[0] || c[1] || c[2];
   const col = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+  let cur = null;
+  const flush = () => { if (cur) { g.stroke(); cur = null; } };
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i], d = pts[i + 1];
+    if (d.state === 64 || !lit(d.c)) continue;
+    const c = col(d.c);
+    if (c !== cur) { flush(); g.strokeStyle = c; g.beginPath(); cur = c; g.moveTo(x0 + p.x * s, y0 + p.y * s); }
+    else g.moveTo(x0 + p.x * s, y0 + p.y * s);
+    g.lineTo(x0 + d.x * s, y0 + d.y * s);
+  }
+  flush();
+  // lone points (point beams)
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i], d = pts[i + 1];
-    if (d) {
-      if (p.state === 64 && d.state === 64) {
-        if (p.c[0] || p.c[1] || p.c[2]) { g.fillStyle = col(p.c); g.beginPath(); g.arc(x0 + p.x * s, y0 + p.y * s, dot, 0, 7); g.fill(); }
-      } else if (d.state !== 64 && (d.c[0] || d.c[1] || d.c[2])) {
-        g.strokeStyle = g.shadowColor = col(d.c);
-        g.beginPath(); g.moveTo(x0 + p.x * s, y0 + p.y * s); g.lineTo(x0 + d.x * s, y0 + d.y * s); g.stroke();
-      }
-    } else if (p.state === 64 && (p.c[0] || p.c[1] || p.c[2])) {
-      g.fillStyle = col(p.c); g.beginPath(); g.arc(x0 + p.x * s, y0 + p.y * s, dot, 0, 7); g.fill();
-    }
+    if (p.state === 64 && (!d || d.state === 64) && lit(p.c)) { g.fillStyle = col(p.c); g.fillRect(x0 + p.x * s - dot, y0 + p.y * s - dot, dot * 2, dot * 2); }
   }
   g.restore();
 }
