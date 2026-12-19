@@ -213,3 +213,4 @@ input[type=range].vert { writing-mode:vertical-lr; direction:rtl; width:22px; he
 .fitem.calm { border-color:#39d0a0; } .fitem.hectic { border-color:#f0883e; }
 .fpop .c { color:#39d0a0; } .fpop .h { color:#f0883e; }
 .top.compact .soundrow .sens, .top.compact #sState { display:none; }
+button.badge.edit { border:none; cursor:pointer; } button.badge.edit:hover { background:#6b5320; color:#fff; }

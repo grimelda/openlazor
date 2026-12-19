@@ -83,7 +83,9 @@ export function render() {
     const c = document.createElement('canvas'); ctx.drawItem(c, it); d.appendChild(c);
     const num = document.createElement('span'); num.className = 'pos'; num.textContent = pos + 1; d.appendChild(num);
     if (Object.values(it.look || {}).some((v) => v != null) || it.channels) {
-      const b = document.createElement('span'); b.className = 'badge edit'; b.textContent = 'edited'; d.appendChild(b);
+      const b = document.createElement('button'); b.className = 'badge edit'; b.textContent = 'edited ↺'; b.title = 'Revert this step to the original (keeps its length factor)';
+      b.addEventListener('click', (e) => { e.stopPropagation(); revert(it); });
+      d.appendChild(b);
     }
     const l = document.createElement('div'); l.className = 'lbl'; l.textContent = it.name + (it.parts > 1 ? ` · ${it.parts} parts` : ''); d.appendChild(l);
 
@@ -145,6 +147,9 @@ function renderTotals() {
   $('#tlTotal').textContent = `${active.length} steps · ${fmt(total)} per loop`;
 }
 
+function revert(it) { it.look = {}; delete it.channels; save(); render(); if (ctx.player.item === it) ctx.resendLook(); }
+const isEdited = (it) => Object.values(it.look || {}).some((v) => v != null) || !!it.channels;
+
 function selectedItem() { return current.items.find((i) => i.id === selectedId) || null; }
 function markSelected() {
   document.querySelectorAll('#tlGrid .preset').forEach((el) => el.classList.toggle('selected', el.dataset.id === selectedId));
@@ -164,6 +169,7 @@ function stepMenu(anchor, it) {
     { label: 'Preview now', action: () => ctx.playNow(it, true) },
     { label: 'Edit…', action: () => ctx.openEditor(it, 'timeline') },
     '-',
+    { label: 'Revert edits', disabled: !isEdited(it), action: () => revert(it) },
     { label: it.skip ? 'Include in playback' : 'Skip in playback', action: () => { it.skip = !it.skip; save(); render(); } },
     { label: 'Duplicate', action: () => { const c = JSON.parse(JSON.stringify(it)); c.id = crypto.randomUUID(); current.items.splice(i + 1, 0, c); save(); render(); } },
     { label: 'Move to start', disabled: i === 0, action: () => move(0) },
