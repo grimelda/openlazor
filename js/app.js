@@ -7,7 +7,7 @@ import * as LIB from './library.js';
 import * as ED from './stepedit.js';
 import * as BANKS from './banks.js';
 import { colorPicker } from './colors.js';
-import { colorFlow } from './colorflow.js';
+import { flowPicker } from './flow.js';
 import * as TLS from './tlsettings.js';
 import { SoundMode, settings as soundSettings, saveSettings as saveSound, calmSet, hecticSet } from './sound.js';
 import { styleOf, iconCss, FLOW_MIN, FLOW_MAX } from './flow.js';
@@ -64,14 +64,13 @@ const saveMaster = () => localStorage.setItem('ol.master2', JSON.stringify(maste
 const MASTER_UI = [
   ['#mBright', 'brightness', (v) => v + '%'], ['#mSize', 'size', (v) => v + '%'],
   ['#mSpeed', 'speed', (v) => v + '%'], ['#mLength', 'length', (v) => '×' + v],
-  ['#mColor', 'cspeed', (v) => v + '%'],
 ];
-// color and flow: two sliders, moving one turns the other off
-const masterPicker = colorFlow({ color: master.color, flow: master.flow }, ({ color, flow }) => {
-  master.color = color ?? 0; master.flow = flow; saveMaster(); resendLook();   // applied on the laser only; tiles keep the steps' own colors
+const masterPicker = colorPicker(master.color, (v) => {
+  master.color = v ?? 0; saveMaster(); resendLook();   // master color is applied on the laser only; tiles keep the steps' own colors
 });
 $('#mColors').appendChild(masterPicker);
-const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue({ color: 'flow', flow: master.flow }); } };
+const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); } };
+$('#mFlowPick').appendChild(flowPicker(master.flow, (n) => { master.flow = n; toFlow(); saveMaster(); resendLook(); }));
 for (const [sel, key, fmt] of MASTER_UI) {
   const el = $(sel), out = $(sel + 'V');
   el.value = master[key];
@@ -88,10 +87,23 @@ for (const [sel, key, fmt] of MASTER_UI) {
     toFlow(); saveMaster(); resendLook();
   });
 }
-const CTYPE_LABEL = { fade: 'fade', run: 'run' };
-const drawCtype = () => { $('#mCtype').textContent = CTYPE_LABEL[master.ctype]; $('#mCtype').title = master.ctype === 'fade' ? 'Each drawn item fades from color to color (click: color running through)' : 'One color with the next running through it (click: fade per item)'; };
-$('#mCtype').addEventListener('click', () => { master.ctype = master.ctype === 'fade' ? 'run' : 'fade'; drawCtype(); saveMaster(); resendLook(); });
-drawCtype();
+// color speed: two sliders, fade per item and color running through; the one moved last is used
+master.cfade ??= master.ctype === 'fade' ? master.cspeed : 30;
+master.crun ??= master.ctype === 'run' ? master.cspeed : 30;
+const drawCs = () => {
+  for (const [t, k, id] of [['fade', 'cfade', 'mFade'], ['run', 'crun', 'mRun']]) {
+    $('#' + id).value = master[k];
+    $('#' + id + 'V').textContent = master[k] + '%';
+    $('#' + id + 'Box').classList.toggle('dim', master.ctype !== t);
+  }
+};
+for (const [t, k, id] of [['fade', 'cfade', 'mFade'], ['run', 'crun', 'mRun']]) {
+  const r = $('#' + id);
+  r.addEventListener('input', () => { master[k] = +r.value; master.ctype = t; drawCs(); });
+  // sent only when you let go: every write blanks the laser briefly
+  r.addEventListener('change', () => { master[k] = +r.value; master.ctype = t; master.cspeed = master[k]; drawCs(); toFlow(); saveMaster(); resendLook(); });
+}
+drawCs();
 // master bar: always on top, compact while scrolled down
 let compact = false;
 window.addEventListener('scroll', () => {

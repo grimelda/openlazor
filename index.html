@@ -25,9 +25,10 @@
     <div class="vs"><span class="v" id="mSizeV"></span><input type="range" class="vert" id="mSize" min="10" max="100"><small>Size</small></div>
     <div class="vs"><span class="v" id="mSpeedV"></span><input type="range" class="vert" id="mSpeed" min="10" max="300"><small>Speed</small></div>
     <div class="vs" title="Multiplies every step's time in a timeline"><span class="v" id="mLengthV"></span><input type="range" class="vert" id="mLength" min="0.25" max="4" step="0.25"><small>Length</small></div>
-    <div class="vs" title="Color change speed (switches to color flow)"><span class="v" id="mColorV"></span><input type="range" class="vert" id="mColor" min="0" max="100"><small>Color spd</small><button id="mCtype" class="vary" title="Kind of color change: fade per item, or a color running through"></button></div>
+    <div class="vs cs" id="mFadeBox" title="Color speed, each drawn item fades from color to color (switches to color flow)"><span class="v" id="mFadeV"></span><input type="range" class="vert" id="mFade" min="0" max="100"><small>Fade spd</small></div>
+    <div class="vs cs" id="mRunBox" title="Color speed, one color with the next running through it (switches to color flow)"><span class="v" id="mRunV"></span><input type="range" class="vert" id="mRun" min="0" max="100"><small>Run spd</small></div>
     <div class="mcolors"><div id="mColors" title="Click several colors to combine them"></div>
-      
+      <div class="flowrow"><small>Flow style</small><span id="mFlowPick"></span></div>
       <div class="flowrow soundrow" title="Listens with this computer's microphone">
         <label class="switch"><input type="checkbox" id="sOn"><i></i><span>Sound</span></label>
         <span class="meter"><i id="sMeter"></i></span><span id="sState" class="hint"></span>

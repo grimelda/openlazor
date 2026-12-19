@@ -239,3 +239,6 @@ button.badge.edit { border:none; cursor:pointer; } button.badge.edit:hover { bac
 .top.compact .mcolors { justify-content:flex-start; flex:none; }
 .top.compact #mCtype { display:none; }
 .top.compact .master { align-items:center; }
+.vs.cs.dim, .edrow.cs.dim { opacity:.45; }
+.top.compact .cpick { flex-wrap:nowrap; gap:3px; }
+.top.compact .cpick .sep { height:14px; }
