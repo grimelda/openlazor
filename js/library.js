@@ -16,7 +16,7 @@ let bgToken = 0;
 export const cache = {};   // 'pt:lib.idx' -> thumb, 'eff:page' -> {step: meta}, 'sig:page' -> signature
 
 const drawn = new Map();   // rendered tiles, so re-renders only copy pixels
-function setCache(k, v) { drawn.clear(); cache[k] = v; store.put(k, v).catch(() => {}); }
+function setCache(k, v) { cache[k] = v; store.put(k, v).catch(() => {}); }
 function dropCache(k) { drawn.clear(); delete cache[k]; store.del(k).catch(() => {}); }
 
 export async function loadCache() {
@@ -133,12 +133,14 @@ function renderItem(canvas, item, size) {
 }
 
 export function drawItem(canvas, item, size = 112) {
-  const key = JSON.stringify([item.page, item.n, item.kind, item.parts, item.channels, item.look?.color, size]);
+  // key includes which of the needed patterns are loaded, so a tile is redrawn only when one arrives
+  const have = patternsOf(item).map(([l, i]) => (cache[`pt:${l}.${i}`] ? 1 : 0)).join('');
+  const key = JSON.stringify([item.page, item.n, item.kind, item.parts, item.channels, item.look?.color, size, have, !!cache[`eff:${item.page}`]]);
   let img = drawn.get(key);
   if (!img) {
     img = document.createElement('canvas');
     renderItem(img, item, size);
-    if (framesOf(item).some((f) => f)) { drawn.set(key, img); if (drawn.size > 600) drawn.delete(drawn.keys().next().value); }
+    drawn.set(key, img); if (drawn.size > 800) drawn.delete(drawn.keys().next().value);
   }
   canvas.width = canvas.height = size;
   canvas.getContext('2d').drawImage(img, 0, 0);
@@ -147,7 +149,7 @@ export function drawItem(canvas, item, size = 112) {
 function toThumb(pat) {
   // keep every point (moves matter); state 1 = move without drawing (blank or segment start)
   const rows = pat.points.map((p) => [p.x, p.y, ...p.rgb, p.blank || p.start ? 1 : 0]);
-  return { frames: pat.frameTotal, points: pat.pointTotal, pts: rows.length > 6000 ? rows.slice(0, 6000) : rows };
+  return { frames: pat.frameTotal, points: pat.pointTotal, pts: R.thin(rows, 600) };
 }
 
 // ---------- rendering ----------
@@ -310,8 +312,13 @@ async function startBackground() {
       if (!alive()) return;
       if (!cache[`eff:${p}`]) { ctx.setStatus('Reading effect library…', 'busy'); await ensureEffect(p); refresh(); }
     }
-    // then the previews: timeline items first, then the open library
+    // then the previews: what is playing first, then the timeline, then the open library
     const want = [];
+    for (const it of urgent) {
+      if (it.kind === 'effect' && !cache[`eff:${it.page}`]) { await ensureEffect(it.page); refresh(); }
+      want.push(...patternsOf(it));
+    }
+    urgent.length = 0;
     for (const it of ctx.currentTimelineItems()) want.push(...patternsOf(it));
     for (const it of currentItems()) want.push(...patternsOf(it));
     const todo = [...new Map(want.map(([l, i]) => [`${l}.${i}`, [l, i]])).values()].filter(([l, i]) => !cache[`pt:${l}.${i}`]);
@@ -326,11 +333,19 @@ async function startBackground() {
   }
 }
 
-let refreshQueued = false;
+// redraw at most every 700 ms while previews stream in
+let refreshTimer = null;
 function refresh() {
-  if (refreshQueued) return;
-  refreshQueued = true;
-  requestAnimationFrame(() => { refreshQueued = false; renderChips(); render(); ctx.onPreviews(); });
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => { refreshTimer = null; renderChips(); render(); ctx.onPreviews(); }, 700);
+}
+
+const urgent = [];
+/** Something is playing: make sure its preview is read first. */
+export function want(item) {
+  if (!item || patternsOf(item).every(([l, i]) => cache[`pt:${l}.${i}`]) && (item.kind !== 'effect' || cache[`eff:${item.page}`])) return;
+  urgent.push(item);
+  startBackground();
 }
 
 export function init(c) {

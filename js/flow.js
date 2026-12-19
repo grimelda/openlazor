@@ -1,38 +1,52 @@
-// Color flow styles (run parameter colorMode 8-63). The firmware defines them and the vendor app only
-// shows a number slider, so styles are described here as short codes and can be named from the app:
-//   letters W R Y G C B P = colors in order (e.g. "RYGCBPW" cycles through them)
-//   "~" at the start = the colors run along the shape like a snake (rainbow when there are no letters)
-//   "|" at the start = hard color blocks on the shape at the same time
-const KNOWN = { 8: 'RYGCBPW', 9: 'RGB', 11: 'B', 12: '~' };
-const KEY = 'ol.flowNames';
-const RGB = { W: '#fff', R: '#f00', Y: '#ff0', G: '#0f0', C: '#0ff', B: '#00f', P: '#f0f' };
+// Color flow styles (run parameter colorMode 8-63). The vendor app only shows a number slider, but the
+// effect steps in the laser use the same color codes at 4x scale (effect color byte = 4 x style), and the
+// vendor app's effect renderer documents those: 32 = random color, 36 = random R/G/B, 44+ = a table of
+// color segment patterns, 240+ = white-headed comets. Checked against what you saw: 8, 9, 11, 12.
+import { SEG } from './render.js';
 export const FLOW_MIN = 8, FLOW_MAX = 63;
+const BASE_CSS = ['#fff', '#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f'];
+const BASE_NAME = ['white', 'red', 'yellow', 'green', 'cyan', 'blue', 'purple'];
 
-const mine = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-export const codeOf = (n) => mine()[n] ?? KNOWN[n] ?? '';
-export function setCode(n, code) { const m = mine(); if (code) m[n] = code.toUpperCase(); else delete m[n]; localStorage.setItem(KEY, JSON.stringify(m)); }
+/** {cols: css[], segs: number (0 = changes along the line), gaps, kind, label} */
+export function styleOf(n) {
+  if (n === 8) return { cols: [1, 2, 3, 4, 5, 6, 0].map((i) => BASE_CSS[i]), segs: 7, kind: 'cycle', label: 'Jumps through red, yellow, green, cyan, blue, purple, white' };
+  if (n === 9) return { cols: ['#f00', '#0f0', '#00f'], segs: 3, kind: 'cycle', label: 'Jumps through red, green, blue' };
+  if (n === 10) return { cols: [], segs: 0, kind: 'unknown', label: 'Not used by any effect (unknown)' };
+  if (n === 11) return { cols: ['#00f'], segs: 1, kind: 'solid', label: 'Blue' };
+  if (n >= 12 && n <= 59) {
+    const t = SEG[n - 11];
+    if (!t) return { cols: [], segs: 0, kind: 'unknown', label: 'Unknown' };
+    const names = t.c.map((i) => BASE_NAME[i]);
+    return {
+      cols: t.c.map((i) => BASE_CSS[i]), segs: t.f, gaps: !!t.b, kind: t.f === 0 ? 'snake' : 'segments',
+      label: t.f === 0 ? `Every point a different color (${names.join(', ')}), moving like a snake`
+        : `${t.f} color blocks along the shape: ${[...new Set(names)].join(' / ')}${t.b ? ', with gaps' : ''}`,
+    };
+  }
+  const k = n - 60, cnt = [1, 2, 4, 6][k] || 1;
+  return { cols: ['#fff', '#f00', '#0f0', '#00f'], segs: cnt, kind: 'comet', label: `${cnt} comet${cnt > 1 ? 's' : ''} with a white head, random colors` };
+}
 
 /** CSS background for a style's icon. */
 export function iconCss(n) {
-  const code = codeOf(n);
-  const snake = code.startsWith('~'), blocks = code.startsWith('|');
-  const cols = [...code.replace(/[~|]/g, '')].map((ch) => RGB[ch]).filter(Boolean);
-  if (!cols.length) return snake ? 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)' : '#21262d';
-  if (cols.length === 1) return cols[0];
-  if (snake) return `conic-gradient(${[...cols, cols[0]].join(',')})`;
-  // a cycle (or blocks): hard stripes
-  const step = 100 / cols.length;
-  const stops = cols.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(',');
-  return blocks ? `conic-gradient(${stops})` : `linear-gradient(90deg,${stops})`;
+  const st = styleOf(n);
+  if (!st.cols.length) return '#21262d';
+  if (st.kind === 'solid') return st.cols[0];
+  if (st.kind === 'snake') return `conic-gradient(${[...st.cols, st.cols[0]].join(',')})`;
+  if (st.kind === 'comet') {
+    const step = 360 / st.segs;
+    return `conic-gradient(${Array.from({ length: st.segs }, (_, i) => `#fff ${i * step}deg ${i * step + 8}deg, ${['#f0f', '#0ff', '#ff0', '#f00', '#0f0', '#00f'][i % 6]} ${i * step + 8}deg ${(i + 1) * step - 4}deg, #000 ${(i + 1) * step - 4}deg ${(i + 1) * step}deg`).join(',')})`;
+  }
+  const segs = Math.max(st.segs, st.cols.length), step = 360 / segs, gap = st.gaps ? 6 : 0;
+  const stops = Array.from({ length: segs }, (_, i) => {
+    const c = st.cols[i % st.cols.length];
+    return gap ? `${c} ${i * step}deg ${(i + 1) * step - gap}deg, #000 ${(i + 1) * step - gap}deg ${(i + 1) * step}deg` : `${c} ${i * step}deg ${(i + 1) * step}deg`;
+  });
+  return st.kind === 'cycle' ? `linear-gradient(90deg,${Array.from({ length: segs }, (_, i) => `${st.cols[i]} ${(i * 100) / segs}% ${((i + 1) * 100) / segs}%`).join(',')})` : `conic-gradient(${stops.join(',')})`;
 }
 
-function describe(n) {
-  const code = codeOf(n);
-  if (!code) return `Style ${n} (not named yet)`;
-  const names = { W: 'white', R: 'red', Y: 'yellow', G: 'green', C: 'cyan', B: 'blue', P: 'purple' };
-  const cols = [...code.replace(/[~|]/g, '')].map((c) => names[c]).filter(Boolean).join(' → ');
-  return `Style ${n}: ${code.startsWith('~') ? 'snake ' : code.startsWith('|') ? 'blocks ' : ''}${cols || 'all colors'}`;
-}
+function describe(n) { return `Style ${n}: ${styleOf(n).label}`; }
+const codeOf = (n) => styleOf(n).kind !== 'unknown';
 
 /**
  * Dropdown with an icon per style. onChange(n) fires on pick.
@@ -68,17 +82,12 @@ export function flowPicker(value, onChange) {
       grid.appendChild(b);
     }
     const name = document.createElement('div'); name.className = 'fname';
-    const inp = Object.assign(document.createElement('input'), { value: codeOf(val), placeholder: 'e.g. RGB or ~RYG', title: 'Letters W R Y G C B P in the order you see them. Start with ~ for a snake, | for blocks.' });
-    const save = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Name' });
-    save.addEventListener('click', (e) => { e.stopPropagation(); setCode(val, inp.value.trim()); draw(); renderPop(); });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
     const prev = Object.assign(document.createElement('button'), { type: 'button', textContent: '◀' });
     const next = Object.assign(document.createElement('button'), { type: 'button', textContent: '▶' });
     prev.addEventListener('click', (e) => { e.stopPropagation(); if (val > FLOW_MIN) pick(val - 1); });
     next.addEventListener('click', (e) => { e.stopPropagation(); if (val < FLOW_MAX) pick(val + 1); });
-    name.append(prev, Object.assign(document.createElement('span'), { textContent: `Style ${val} looks like:` }), inp, save, next);
-    pop.append(grid, name,
-      Object.assign(document.createElement('div'), { className: 'hint', textContent: 'Grey ones are not named yet. Pick one, watch the laser, and type the colors you see (W R Y G C B P; ~ = snake, | = blocks). ◀ ▶ step through them.' }));
+    name.append(prev, Object.assign(document.createElement('span'), { className: 'grow', textContent: describe(val) }), next);
+    pop.append(grid, name);
   }
   btn.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();

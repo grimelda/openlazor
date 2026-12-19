@@ -47,7 +47,7 @@ export class Laser extends EventTarget {
     this.handshakeKeys = null;
     this.keyMode = localStorage.getItem('ol.keyMode') || 'auto'; // auto | session | default
     this._waiter = null;
-    this._buf = [];
+    this._buf = []; this._rxSeq = 0;
     this._timer = null;
     this._hi = []; this._lo = []; this._busy = false;
   }
@@ -134,25 +134,38 @@ export class Laser extends EventTarget {
 
   _onNotify(e) {
     const v = new Uint8Array(e.target.value.buffer.slice(0));
-    // A reply can arrive split over several notifications: gather for a short window.
+    // A reply can arrive split over several notifications. Finish as soon as it is complete
+    // (acks are 4 bytes, data replies say their length); otherwise after a short quiet window.
     this._buf.push(v);
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => {
+    const finish = () => {
+      clearTimeout(this._timer);
+      if (!this._buf.length) return;
       const all = P.concat(this._buf);
-      this._buf = [];
+      this._buf = []; this._rxSeq = 0;
       const w = this._waiter; this._waiter = null;
       if (w) w(all); else this.log('rx', 'unsolicited (encrypted)', all);
-    }, 40);
+    };
+    this._timer = setTimeout(finish, 40);
+    const keys = this._rxKeys, seq = ++this._rxSeq;
+    if (!keys) return;
+    const all = P.concat(this._buf);
+    P.decryptPacket(all, keys).then((plain) => {
+      if (seq !== this._rxSeq) return;   // more data arrived meanwhile
+      const isAck = plain[0] === 0x85 && plain.length >= 4;
+      const isData = plain[4] === 0xaa && plain[5] === 0x55 && plain[6] > 0 && plain.length >= plain[6];
+      if (isAck || isData) finish();
+    }).catch(() => {});
   }
 
   async _rawExchange(pkt, keys, timeout = 5000) {
     this.log('tx', 'plain', pkt);
     const encd = await P.encryptPacket(pkt, keys);
+    this._rxKeys = keys; this._rxSeq = (this._rxSeq || 0) + 1;
     const reply = new Promise((res, rej) => {
       this._waiter = res;
       setTimeout(() => { if (this._waiter === res) { this._waiter = null; rej(new Error('timeout waiting for reply')); } }, timeout);
     });
-    await sleep(30);
     await this.char.writeValueWithResponse(encd);
     const raw = await reply;
     const plain = await P.decryptPacket(raw, keys);
@@ -175,8 +188,15 @@ export class Laser extends EventTarget {
     if (this._busy) return;
     this._busy = true;
     while (this._hi.length || this._lo.length) {
-      const t = (this._hi.length ? this._hi : this._lo).shift();
+      if (!this._hi.length) {
+        // background reads keep out of the way for a moment after anything you do
+        const wait = (this._lastHi || 0) + 1200 - Date.now();
+        if (wait > 0) { await sleep(Math.min(wait, 200)); continue; }
+      }
+      const hi = this._hi.length > 0;
+      const t = (hi ? this._hi : this._lo).shift();
       try { t.resolve(await t.fn()); } catch (e) { t.reject(e); }
+      if (hi) this._lastHi = Date.now();
     }
     this._busy = false;
   }

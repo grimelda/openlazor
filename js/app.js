@@ -103,6 +103,7 @@ async function sendItem(item) {
   if (item.channels?.length) await laser.playChannels(item.channels, (item.seconds || 5) * 1000);
   else await laser.playPreset(item.page, item.n);
   laserOn = true; refreshStatus();
+  LIB.want(item);   // read its preview now if it is missing
 }
 async function playNow(item, force = false) {
   if (player.state === 'playing' && !force) return;
@@ -117,16 +118,23 @@ function previewLook(item) {
   lastSent = item;
   resendLook();
 }
-let lookTimer = null;
-/** Master or fine-tune changed: resend run parameters for whatever is showing. */
+/** Master or fine-tune changed: resend run parameters for whatever is showing.
+ *  At most one write in flight; while you drag, only the latest values are sent (about 6 per second). */
+let lookBusy = false, lookAgain = false;
 function resendLook() {
   localStorage.setItem('ol.run2', JSON.stringify(runParams));
   if (!laser.connected) return;
-  clearTimeout(lookTimer);
-  lookTimer = setTimeout(() => {
-    const look = (player.active ? player.item?.look : lastSent?.look) || {};
-    guard(() => laser.setRunParams(finalParams(runParams, look, master)));
-  }, 120);
+  if (lookBusy) { lookAgain = true; return; }
+  lookBusy = true;
+  (async () => {
+    do {
+      lookAgain = false;
+      const look = (player.active ? player.item?.look : lastSent?.look) || {};
+      await guard(() => laser.setRunParams(finalParams(runParams, look, master)));
+      await new Promise((r) => setTimeout(r, 150));
+    } while (lookAgain && laser.connected);
+    lookBusy = false;
+  })();
 }
 
 // ---------- player ----------
@@ -137,13 +145,21 @@ $('#tabTlIcon').addEventListener('click', (e) => { e.stopPropagation(); player.t
 
 // ---------- log ----------
 const logEl = $('#log');
+// Log lines are kept in memory and only drawn while the Console tab is open (drawing every packet is slow).
+const logLines = [];
+let logDirty = false;
 function log({ dir, msg, bytes }) {
-  const line = document.createElement('div');
-  line.className = dir;
   const time = new Date().toLocaleTimeString();
-  line.textContent = `${time} ${dir.padEnd(3)} ${msg || ''}${bytes ? ' [' + bytes.length + '] ' + P.hex(bytes) : ''}`;
-  logEl.appendChild(line);
-  if (logEl.childElementCount > 1500) logEl.firstChild.remove();
+  logLines.push([dir, `${time} ${dir.padEnd(3)} ${msg || ''}${bytes ? ' [' + bytes.length + '] ' + P.hex(bytes) : ''}`]);
+  if (logLines.length > 800) logLines.splice(0, logLines.length - 800);
+  if (!logDirty && $('#tab-console').classList.contains('active')) { logDirty = true; requestAnimationFrame(drawLog); }
+}
+function drawLog() {
+  logDirty = false;
+  logEl.textContent = '';
+  const frag = document.createDocumentFragment();
+  for (const [dir, text] of logLines) { const d = document.createElement('div'); d.className = dir; d.textContent = text; frag.appendChild(d); }
+  logEl.appendChild(frag);
   logEl.scrollTop = logEl.scrollHeight;
 }
 laser.addEventListener('log', (e) => log(e.detail));
@@ -156,6 +172,7 @@ laser.addEventListener('disconnected', () => {
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'console') drawLog();
 }));
 
 // ---------- connect ----------
@@ -344,7 +361,7 @@ $('#cSend').addEventListener('click', () => guard(async () => {
   const d = P.dataPayload(r);
   log({ dir: 'sys', msg: d ? `data reply, totalBytes ${d.totalBytes}` : `ack status ${P.parseAck(r).status}` });
 }));
-$('#cClear').addEventListener('click', () => { logEl.innerHTML = ''; });
+$('#cClear').addEventListener('click', () => { logLines.length = 0; logEl.innerHTML = ''; });
 $('#cInfo').addEventListener('click', () => log({ dir: 'sys', msg: JSON.stringify({ info: laser.info, setModel: laser.setModel }, null, 1) }));
 
 // ---------- steps: add, edit, download ----------

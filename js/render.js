@@ -7,9 +7,23 @@ const BASE = PALETTE.slice(1, 8);           // white, red, yellow, green, cyan, 
 const RGB3 = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
 
 /** From a cached thumb ([x,y,r,g,b,state] rows) to point objects, merging repeated points like the vendor app. */
+export const MAX_POINTS = 400;
+/** Thin out a long point list for a thumbnail, keeping every "move" so shapes don't get joined up. */
+export function thin(rows, max = MAX_POINTS) {
+  if (!rows || rows.length <= max) return rows || [];
+  const step = Math.ceil(rows.length / max), out = [];
+  let move = false;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r[5]) move = true;
+    if (i % step === 0 || (r[5] && out.length < max * 2)) { out.push(move && !r[5] ? [r[0], r[1], r[2], r[3], r[4], 1] : r); move = false; }
+  }
+  return out;
+}
+
 export function toPoints(rows) {
   const out = [];
-  for (const [x, y, r, g, b, st] of rows || []) {
+  for (const [x, y, r, g, b, st] of thin(rows)) {
     const p = { x, y, c: [r, g, b], state: st ? 64 : 0 };
     const last = out[out.length - 1];
     if (last && last.x === p.x && last.y === p.y) {
@@ -59,7 +73,7 @@ function wave(pts, fx, fy) {
 }
 
 // Color segment table of the vendor app: c = indexes into BASE, f = number of segments.
-const SEG = {
+export const SEG = {
   1: { c: [0, 1, 2, 3, 4, 5, 6], f: 0 }, 2: { c: [1, 0], f: 2 }, 3: { c: [3, 0], f: 2 }, 4: { c: [5, 0], f: 2 },
   5: { c: [2, 0], f: 2 }, 6: { c: [4, 0], f: 2 }, 7: { c: [6, 0], f: 2 }, 8: { c: [4, 6, 0], f: 3 },
   9: { c: [3, 2, 0], f: 3 }, 10: { c: [1, 6, 0], f: 3 }, 11: { c: [4, 5, 0], f: 3 }, 12: { c: [1, 3, 5], f: 3 },
@@ -161,7 +175,8 @@ export function composeStep(ch, a, b) {
     if (ch[36] === 255 && A) {
       // pattern 1 is stamped along the path of pattern 2
       out = [];
-      const every = Math.floor(((ch[26] || 0) % 128) / 4 + 1);
+      // (at most 30 stamps in a thumbnail; the vendor app stamps on every n-th point)
+      const every = Math.max(Math.floor(((ch[26] || 0) % 128) / 4 + 1), Math.ceil(B.length / 30));
       const [ax, ay] = centroid(A);
       for (let i = 0; i < B.length; i += every) {
         for (const p of A) out.push({ ...p, x: p.x + (B[i].x - ax), y: p.y + (B[i].y - ay) });
