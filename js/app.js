@@ -8,6 +8,7 @@ import * as ED from './stepedit.js';
 import * as BANKS from './banks.js';
 import { colorPicker } from './colors.js';
 import { flowPicker } from './flow.js';
+import * as TLS from './tlsettings.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -99,10 +100,15 @@ $('#mOn').addEventListener('change', () => guard(async () => {
 // ---------- sending ----------
 /** Send an item (library entry or timeline step) to the laser with its look. */
 let lastPlayAt = 0;
+/** The look to send: a step inside the playing timeline also gets the timeline's settings. */
+function lookOf(item) {
+  if (item && player.active && player.item === item && player.timeline) return TLS.lookFor(player.timeline, item, player.mod);
+  return item?.look || {};
+}
 async function sendItem(item) {
   lastPlayAt = Date.now();
-  await laser.setRunParams(finalParams(runParams, item.look, master));
-  if (item.channels?.length) await laser.playChannels(item.channels, (item.seconds || 5) * 1000);
+  await laser.setRunParams(finalParams(runParams, lookOf(item), master));
+  if (item.channels?.length) await laser.playChannels(item.channels, (player.item === item ? player.duration : 8000));
   else await laser.playPreset(item.page, item.n);
   laserOn = true; refreshStatus();
   LIB.want(item);   // read its preview now if it is missing
@@ -132,7 +138,7 @@ function resendLook() {
   (async () => {
     do {
       lookAgain = false;
-      const look = (player.active ? player.item?.look : lastSent?.look) || {};
+      const look = lookOf(player.active ? player.item : lastSent);
       await guard(() => laser.setRunParams(finalParams(runParams, look, master)));
       await new Promise((r) => setTimeout(r, 150));
     } while (lookAgain && laser.connected);
@@ -143,6 +149,8 @@ function resendLook() {
 // ---------- player ----------
 const player = new Player((item) => guard(() => sendItem(item)));
 player.lengthFactor = lengthFactor;
+player.secondsOf = (tl, item, mod) => TLS.seconds(tl, item, mod);
+player.modFor = (tl, n) => TLS.modFor(tl, n);
 player.addEventListener('change', () => LIB.render());
 $('#tabTlIcon').addEventListener('click', (e) => { e.stopPropagation(); player.toggle(TL.currentTimeline()); });
 
@@ -423,7 +431,7 @@ if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'
 
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
-  lastPlayAt: () => lastPlayAt,
+  lastPlayAt: () => lastPlayAt, resendLook: () => resendLook(),
   lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),
   updateItem: (item) => TL.updateItem(item),

@@ -1,12 +1,14 @@
 // Timeline dashboard: timelines are ordered steps (library items) with their own time and look.
 // Saved in localStorage; import/export as JSON.
 import { showMenu } from './menu.js';
+import * as TLS from './tlsettings.js';
 
 const $ = (s) => document.querySelector(s);
 const KEY = 'ol.timelines2';
 let ctx, timelines, current;
 let selectedId = null;
 let dragFrom = null;
+let panelFor = null;
 
 const newTimeline = (name = 'My timeline') => ({ id: crypto.randomUUID(), name, loop: true, items: [] });
 
@@ -27,6 +29,7 @@ function load() {
   try { timelines = JSON.parse(localStorage.getItem(KEY)); } catch { timelines = null; }
   if (!Array.isArray(timelines) || !timelines.length) timelines = migrateOld();
   if (!timelines.length) timelines = [newTimeline()];
+  timelines.forEach(TLS.ensure);
   current = timelines.find((t) => t.id === localStorage.getItem('ol.tl')) || timelines[0];
 }
 
@@ -36,6 +39,7 @@ export const currentItems = () => current?.items || [];
 
 export function addItems(items, tlId) {
   const tl = timelines.find((t) => t.id === tlId) || current;
+  for (const it of items) if (it.factor == null) it.factor = 1;
   tl.items.push(...items);
   save();
   if (tl === current) render();
@@ -59,6 +63,11 @@ export function render() {
   sel.value = current.id;
   $('#tlLoop').checked = current.loop !== false;
 
+  if (panelFor !== current) {
+    panelFor = current;
+    const box = $('#tlSettings'); box.innerHTML = '';
+    box.appendChild(TLS.panel(current, (kind) => { save(); if (kind === 'length') { relabel(); renderTotals(); } else ctx.resendLook(); }));
+  }
   const grid = $('#tlGrid');
   grid.innerHTML = '';
   $('#tlEmpty').hidden = current.items.length > 0;
@@ -79,10 +88,11 @@ export function render() {
     const l = document.createElement('div'); l.className = 'lbl'; l.textContent = it.name + (it.parts > 1 ? ` · ${it.parts} parts` : ''); d.appendChild(l);
 
     const row = document.createElement('div'); row.className = 'dur';
-    const r = Object.assign(document.createElement('input'), { type: 'range', min: 0.5, max: 60, step: 0.5, value: it.seconds });
-    const v = document.createElement('span'); v.textContent = fmt(it.seconds * lf);
+    // length = timeline step length x this factor
+    const r = Object.assign(document.createElement('input'), { type: 'range', min: 0.25, max: 4, step: 0.25, value: it.factor ?? 1, title: 'Length factor of the timeline step length' });
+    const v = document.createElement('span'); v.className = 'durv'; v.textContent = durText(it);
     for (const ev of ['click', 'dblclick', 'mousedown', 'pointerdown']) r.addEventListener(ev, (e) => e.stopPropagation());
-    r.addEventListener('input', () => { it.seconds = +r.value; v.textContent = fmt(it.seconds * ctx.lengthFactor()); save(); renderTotals(); });
+    r.addEventListener('input', () => { it.factor = +r.value; v.textContent = durText(it); save(); renderTotals(); });
     row.append(r, v); d.appendChild(row);
 
     const prog = document.createElement('div'); prog.className = 'prog'; prog.innerHTML = '<i></i><b></b>'; d.appendChild(prog);
@@ -118,9 +128,16 @@ export function render() {
   tick();
 }
 
+const durText = (it) => `×${it.factor ?? 1} · ${fmt(TLS.seconds(current, it) * ctx.lengthFactor())}`;
+function relabel() {
+  document.querySelectorAll('#tlGrid .preset').forEach((el) => {
+    const it = current.items.find((i) => i.id === el.dataset.id);
+    const v = el.querySelector('.durv'); if (it && v) v.textContent = durText(it);
+  });
+}
 function renderTotals() {
   const active = current.items.filter((i) => !i.skip);
-  const total = active.reduce((a, i) => a + i.seconds, 0) * ctx.lengthFactor();
+  const total = active.reduce((a, i) => a + TLS.seconds(current, i), 0) * ctx.lengthFactor();
   $('#tlTotal').textContent = `${active.length} steps · ${fmt(total)} per loop`;
 }
 
@@ -147,7 +164,7 @@ function stepMenu(anchor, it) {
     { label: 'Duplicate', action: () => { const c = JSON.parse(JSON.stringify(it)); c.id = crypto.randomUUID(); current.items.splice(i + 1, 0, c); save(); render(); } },
     { label: 'Move to start', disabled: i === 0, action: () => move(0) },
     { label: 'Move to end', disabled: i === current.items.length - 1, action: () => move(current.items.length - 1) },
-    { label: 'Set time…', action: () => { const v = parseFloat(prompt('Seconds for this step', it.seconds)); if (v > 0) { it.seconds = v; save(); render(); } } },
+    { label: 'Set length factor…', action: () => { const v = parseFloat(prompt(`Length factor (× ${TLS.ensure(current).stepLength}s step length)`, it.factor ?? 1)); if (v > 0) { it.factor = v; save(); render(); } } },
     '-',
     ...timelines.filter((t) => t !== current).map((t) => ({ label: `Copy to “${t.name}”`, action: () => addItems([{ ...JSON.parse(JSON.stringify(it)), id: crypto.randomUUID() }], t.id) })),
     { label: 'Save to a bank…', action: () => ctx.saveToBank(it) },
@@ -161,8 +178,9 @@ function fieldMenu(anchor) {
   const items = current.items;
   const shuffle = () => { for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; } };
   showMenu(anchor, [
-    { label: 'Set all times…', action: () => { const v = parseFloat(prompt('Seconds for every step', '8')); if (v > 0) { items.forEach((i) => { i.seconds = v; }); save(); render(); } } },
-    { label: 'Scale all times…', action: () => { const v = parseFloat(prompt('Multiply every step time by', '1.5')); if (v > 0) { items.forEach((i) => { i.seconds = Math.max(0.5, Math.round(i.seconds * v * 10) / 10); }); save(); render(); } } },
+    { label: 'All steps the same length (×1)', action: () => { items.forEach((i) => { i.factor = 1; }); save(); render(); } },
+    { label: 'Scale all length factors…', action: () => { const v = parseFloat(prompt('Multiply every length factor by', '1.5')); if (v > 0) { items.forEach((i) => { i.factor = Math.max(0.25, Math.round((i.factor ?? 1) * v * 4) / 4); }); save(); render(); } } },
+    { label: 'Reset timeline settings', action: () => { current.settings = TLS.defaults(); TLS.ensure(current); panelFor = null; save(); render(); ctx.resendLook(); } },
     { label: 'Shuffle order', action: () => { shuffle(); save(); render(); } },
     { label: 'Reverse order', action: () => { items.reverse(); save(); render(); } },
     { label: 'Include all skipped steps', action: () => { items.forEach((i) => { i.skip = false; }); save(); render(); } },

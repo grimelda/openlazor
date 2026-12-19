@@ -338,7 +338,7 @@ export class Laser extends EventTarget {
    * Read a pattern's first frame for a preview. Small patterns are read whole; big ones are sampled:
    * a few chunks spread over the path (each chunk is ~45 points), so a preview costs at most ~8 round trips.
    */
-  async readPattern(lib, idx, palette, maxChunks = 8) {
+  async readPattern(lib, idx, palette, maxChunks = 6) {
     const read = (offset) => this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PATTERN_LIB_DATA, P.payload.pattern(lib, idx, offset), LO)
       .then((r) => P.parsePattern(r, palette));
     const acc = await read(1);

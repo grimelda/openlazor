@@ -63,12 +63,12 @@ export function open(original, context) {
   top.append(cv, el('div', { className: 'grow' }, el('label', {}, 'Name ', name), info));
   body.appendChild(top);
 
-  // --- duration ---
-  const dur = el('input', { type: 'range', min: 0.5, max: 60, step: 0.5, value: item.seconds });
-  const durN = el('input', { type: 'number', min: 0.5, max: 600, step: 0.5, value: item.seconds });
-  dur.addEventListener('input', () => { item.seconds = +dur.value; durN.value = dur.value; });
-  durN.addEventListener('input', () => { item.seconds = +durN.value; dur.value = durN.value; });
-  body.appendChild(el('label', { className: 'edrow' }, el('span', { textContent: 'Duration (s)' }), dur, durN));
+  // --- length: a factor of the timeline's step length ---
+  item.factor ??= 1;
+  const dur = el('input', { type: 'range', min: 0.25, max: 4, step: 0.25, value: item.factor });
+  const durV = el('span', { className: 'v', textContent: '×' + item.factor });
+  dur.addEventListener('input', () => { item.factor = +dur.value; durV.textContent = '×' + dur.value; });
+  body.appendChild(el('label', { className: 'edrow', title: 'Multiplies the step length set in the timeline settings' }, el('span', { textContent: 'Length factor' }), dur, durV));
 
   // --- look: sliders always active; untouched = follows master ---
   for (const [key, label, min, max, unit, dflt] of FIELDS) {

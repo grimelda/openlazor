@@ -346,8 +346,10 @@ async function startBackground() {
       want.push(...patternsOf(it));
     }
     urgent.length = 0;
-    for (const it of ctx.currentTimelineItems()) want.push(...patternsOf(it));
-    for (const it of currentItems()) want.push(...patternsOf(it));
+    // first the first pattern of every tile (so each tile shows something), then the remaining parts
+    const items = [...ctx.currentTimelineItems(), ...currentItems()];
+    for (const it of items) want.push(...patternsOf(it).slice(0, 1));
+    for (const it of items) want.push(...patternsOf(it).slice(1));
     const todo = [...new Map(want.map(([l, i]) => [`${l}.${i}`, [l, i]])).values()].filter(([l, i]) => !cache[`pt:${l}.${i}`]);
     for (let k = 0; k < todo.length && alive(); k++) {
       await quiet(alive);

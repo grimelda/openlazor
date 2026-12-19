@@ -71,7 +71,7 @@ export function colorPicker(value, onChange, opts = {}) {
   const sel = () => { const c = norm(val); return Array.isArray(c) ? c : +c >= 1 ? [+c] : []; };
   function draw() {
     box.innerHTML = '';
-    if (opts.master) box.append(sw('Use master color', '#21262d', val === undefined || val === null, () => set(undefined), 'M'));
+    if (opts.master) box.append(sw(opts.masterLabel || 'Use master color', '#21262d', val === undefined || val === null, () => set(undefined), opts.masterLabel ? 'S' : 'M'));
     box.append(sw('Original colors', 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)', val !== undefined && val !== null && norm(val) === 0, () => set(0)));
     const s = sel();
     for (const c of SINGLE) {
@@ -87,7 +87,7 @@ export function colorPicker(value, onChange, opts = {}) {
     }
     box.append(sw('Color flow (use the color speed slider)', 'linear-gradient(90deg,#f0f,#0ff,#ff0,#f00)', norm(val) === 'flow', () => set('flow'), '~'));
     const cap = document.createElement('span'); cap.className = 'cap';
-    cap.textContent = val === undefined || val === null ? 'Master color' : describe(val);
+    cap.textContent = val === undefined || val === null ? (opts.masterLabel || 'Master color') : describe(val);
     box.append(cap);
   }
   draw();

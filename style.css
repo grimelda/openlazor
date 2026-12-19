@@ -187,3 +187,14 @@ input[type=range].vert { writing-mode:vertical-lr; direction:rtl; width:22px; he
 .fname input { flex:1; min-width:0; text-transform:uppercase; }
 .top.compact .flowrow small { display:none; }
 .top.compact .mcolors { flex-direction:row; align-items:center; }
+
+/* timeline settings */
+.tlsetwrap { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:4px 10px; margin:6px 0; }
+.tlsetwrap summary { cursor:pointer; font-size:13px; color:var(--fg); padding:2px 0; }
+.tlset { display:flex; gap:4px; align-items:stretch; flex-wrap:wrap; padding:4px 0; }
+.tlset input[type=range].vert { height:70px; }
+.vary { font-size:10px; padding:0 4px; margin-top:2px; color:var(--mute); background:none; }
+.vary.on { color:#d2c4ff; border-color:#6e56cf; background:#2a2140; }
+.fbtn i.steps, .fitem i.steps { background:repeating-linear-gradient(45deg,#30363d 0 4px,#161b22 4px 8px); }
+.fitem.insel { border-color:#6e56cf; }
+.preset .dur span.durv { width:auto; white-space:nowrap; }

@@ -15,6 +15,10 @@ export class Player extends EventTarget {
     this._timer = null;
     this._ticker = null;
     this.lengthFactor = () => 1;
+    this.secondsOf = (tl, item) => item.seconds || 5;   // hook: step length
+    this.modFor = () => ({});                          // hook: per-step modulation (variance, flow cycling)
+    this.count = 0;
+    this.mod = {};
   }
 
   get active() { return this.state !== 'stopped'; }
@@ -26,6 +30,7 @@ export class Player extends EventTarget {
   async play(timeline, startIndex = 0) {
     this.stop(true);
     this.timeline = timeline;
+    this.count = 0;
     this.state = 'playing';
     this._ticker = setInterval(() => this._emit('tick'), 200);
     await this._go(startIndex);
@@ -41,7 +46,8 @@ export class Player extends EventTarget {
     if (i < 0) i = items.length - 1;
     this.index = i;
     this.item = items[i];
-    this.duration = Math.max(200, (this.item.seconds || 5) * 1000 * this.lengthFactor());
+    this.mod = this.modFor(this.timeline, this.count++);
+    this.duration = Math.max(200, this.secondsOf(this.timeline, this.item, this.mod) * 1000 * this.lengthFactor());
     this.endsAt = Date.now() + this.duration;
     this.remaining = this.duration;
     this._emit('change');
