@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenLazor</title>
+  <meta name="theme-color" content="#0d1117">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>OpenLazor</h1>
+    <div id="status" class="status off">Not connected</div>
+    <button id="btnConnect" class="primary">Connect laser</button>
+    <button id="btnLaser" disabled>Laser on</button>
+  </header>
+
+  <div id="unsupported" class="banner" hidden>
+    This browser has no Web Bluetooth. Use Chrome or Edge on a laptop (Mac, Windows, Linux) or Chrome on Android.
+  </div>
+
+  <nav>
+    <button data-tab="play" class="active">Play</button>
+    <button data-tab="timeline">Timelines</button>
+    <button data-tab="library">Device presets</button>
+    <button data-tab="console">Console</button>
+  </nav>
+
+  <main>
+    <!-- PLAY -->
+    <section id="tab-play" class="tab active">
+      <div class="card">
+        <h2>Play a preset</h2>
+        <div class="row">
+          <label>Library <select id="playLib"></select></label>
+          <label>Preset # <input id="playFile" type="number" min="1" value="1"></label>
+          <button id="btnPlay">Play</button>
+          <button id="btnPrev">◀</button><button id="btnNext">▶</button>
+        </div>
+        <p class="hint">Library list comes from the device once you read it under <em>Device presets</em>. Until then the vendor numbering is used (Hotspot = 7).</p>
+      </div>
+      <div class="card">
+        <h2>Look</h2>
+        <div id="runParams" class="grid"></div>
+        <div class="row"><label><input type="checkbox" id="liveParams" checked> Send changes live</label>
+          <button id="btnSendParams">Send now</button></div>
+      </div>
+    </section>
+
+    <!-- TIMELINE -->
+    <section id="tab-timeline" class="tab">
+      <div class="card">
+        <div class="row">
+          <select id="tlSelect"></select>
+          <button id="tlNew">New</button>
+          <button id="tlRename">Rename</button>
+          <button id="tlDelete" class="danger">Delete</button>
+          <span class="spacer"></span>
+          <button id="tlImport">Import</button>
+          <button id="tlExport">Export</button>
+          <input type="file" id="tlFile" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <h2 class="grow">Chapters</h2>
+          <label><input type="checkbox" id="tlLoop" checked> Loop</label>
+          <button id="tlPlay" class="primary">▶ Play</button>
+          <button id="tlStop">■ Stop</button>
+        </div>
+        <div id="tlNow" class="hint"></div>
+        <table class="chapters">
+          <thead><tr><th></th><th>Name</th><th>Library</th><th>#</th><th>Seconds</th><th>Pause</th><th>Bright</th><th>Color</th><th>Speed</th><th>Size</th><th>Rotate</th><th></th></tr></thead>
+          <tbody id="tlBody"></tbody>
+        </table>
+        <button id="tlAdd">+ Add chapter</button>
+        <p class="hint">The app plays the timeline itself, so each chapter gets its own time. Keep this tab open while it plays.</p>
+      </div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section id="tab-library" class="tab">
+      <div class="card">
+        <div class="row">
+          <button id="btnReadLibs">Read libraries from device</button>
+          <button id="btnReadLists">Read play lists</button>
+          <span class="spacer"></span>
+          <button id="btnExportDump">Download everything as JSON</button>
+        </div>
+        <div id="libs"></div>
+      </div>
+      <div class="card">
+        <h2>Preset detail</h2>
+        <div class="row">
+          <label>Library page <input id="detPage" type="number" min="1" value="7"></label>
+          <label>Pattern # <input id="detIdx" type="number" min="1" value="1"></label>
+          <button id="btnReadEffect">Read effect steps</button>
+          <button id="btnReadPattern">Read pattern points</button>
+        </div>
+        <canvas id="preview" width="320" height="320"></canvas>
+        <pre id="detail" class="out"></pre>
+      </div>
+    </section>
+
+    <!-- CONSOLE -->
+    <section id="tab-console" class="tab">
+      <div class="card">
+        <h2>Raw command</h2>
+        <div class="row">
+          <label>Function <input id="cFn" type="number" value="1"></label>
+          <label>Action <input id="cAct" type="number" value="11"></label>
+          <label class="grow">Payload hex <input id="cData" placeholder="e.g. 07 01"></label>
+          <button id="cSend">Send</button>
+        </div>
+        <div class="row">
+          <label>Key mode <select id="keyMode"><option value="auto">auto</option><option value="session">session (device secret)</option><option value="default">default (from name)</option></select></label>
+          <button id="cClear">Clear log</button>
+          <button id="cInfo">Show device info</button>
+        </div>
+      </div>
+      <pre id="log" class="out log"></pre>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
