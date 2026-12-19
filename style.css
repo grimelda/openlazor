@@ -65,3 +65,16 @@ canvas { background:#000; border-radius:6px; border:1px solid var(--line); margi
 .badge.anim { background:#3b2a6b; color:#d2c4ff; }
 .badge.still { background:#1f3a4a; color:#9ed8ff; }
 .chips .chiphead { width:100%; font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--mute); margin-top:4px; }
+
+.preset .lbl { font-size:12px; }
+.preset.step { cursor:grab; }
+.preset.selected { border-color:#79c0ff; box-shadow:0 0 0 1px #79c0ff; }
+.preset.skipped { opacity:.35; }
+.preset.dragging { opacity:.5; }
+.preset.dropover { border-color:var(--warn); }
+.preset .dur { display:flex; align-items:center; gap:4px; margin-top:3px; }
+.preset .dur input { width:100%; min-width:0; }
+.preset .dur span { font-size:11px; color:var(--fg); width:32px; text-align:right; }
+.preset .skipbtn { margin-top:4px; width:100%; padding:2px; font-size:12px; }
+.presets { grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); }
+.seqbar { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:6px 8px; }

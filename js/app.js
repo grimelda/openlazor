@@ -2,6 +2,7 @@ import * as P from './protocol.js';
 import { Laser } from './device.js';
 import { PALETTE } from './palette.js';
 import * as TL from './timeline.js';
+import * as PR from './presets.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -92,134 +93,11 @@ $('#btnConnect').addEventListener('click', () => guard(async () => {
   catch (e) { refreshStatus(); throw e; }
   dump.device = { ...laser.info, setModel: laser.setModel };
   refreshStatus();
-  if (!libs?.length || !libs[0].kind) $('#btnReadLibs').click();
+  if (!libs?.length || !libs[0].kind) $('#btnReadLibs').click(); else PR.onConnected();
 }));
 $('#btnLaser').addEventListener('click', () => guard(async () => {
   await laser.laser(!laserOn); laserOn = !laserOn; refreshStatus();
 }));
-
-// ---------- play: preset browser ----------
-let currentPage = +(localStorage.getItem('ol.page') || 7);
-let playingKey = null;
-const thumbs = JSON.parse(localStorage.getItem('ol.thumbs') || '{}');
-const saveThumbs = () => { try { localStorage.setItem('ol.thumbs', JSON.stringify(thumbs)); } catch {} };
-
-function libInfo(page) { return libraryOptions().find((o) => o.page === page) || { page, name: `Page ${page}`, files: 0 }; }
-
-function renderChips() {
-  const box = $('#libChips');
-  box.innerHTML = '';
-  let lastKind = null;
-  for (const o of libraryOptions()) {
-    if (o.kind !== lastKind && KIND_LABEL[o.kind]) {
-      const h = document.createElement('span'); h.className = 'chiphead'; h.textContent = KIND_LABEL[o.kind] + 's';
-      box.appendChild(h); lastKind = o.kind;
-    }
-    const b = document.createElement('button');
-    b.className = o.page === currentPage ? 'active' : '';
-    b.textContent = o.label;
-    const sm = document.createElement('small'); sm.textContent = o.files ? o.files : `p${o.page}`; b.appendChild(sm);
-    b.addEventListener('click', () => { currentPage = o.page; localStorage.setItem('ol.page', o.page); renderChips(); renderPresets(); });
-    box.appendChild(b);
-  }
-}
-
-function drawThumb(canvas, t) {
-  const g = canvas.getContext('2d');
-  const W = canvas.width = canvas.height = 96;
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
-  if (!t?.pts?.length) { g.fillStyle = '#30363d'; g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText(t ? 'empty' : '?', W / 2, W / 2 + 4); return; }
-  const s = W / 256;
-  g.lineWidth = 1.2; g.shadowBlur = 3;
-  let prev = null;
-  for (const [x, y, r, gg, bb, blank] of t.pts) {
-    if (prev && !blank) {
-      const col = `rgb(${r},${gg},${bb})`;
-      g.strokeStyle = col; g.shadowColor = col;
-      g.beginPath(); g.moveTo(prev[0] * s, W - prev[1] * s); g.lineTo(x * s, W - y * s); g.stroke();
-    }
-    prev = [x, y];
-  }
-}
-
-function renderPresets() {
-  const grid = $('#presetGrid');
-  grid.innerHTML = '';
-  const info = libInfo(currentPage);
-  const n = info.files || Math.max(12, ...Object.keys(thumbs).filter((k) => k.startsWith(currentPage + '.')).map((k) => +k.split('.')[1]));
-  for (let f = 1; f <= n; f++) {
-    const key = `${currentPage}.${f}`;
-    const t = thumbs[key];
-    const d = document.createElement('div');
-    d.className = 'preset' + (playingKey === key ? ' playing' : '');
-    d.title = `${info.label} ${info.kind === 'effect' ? 'step' : '#'} ${f} (page ${currentPage})${t?.ms ? ' · ' + (t.ms / 1000) + ' s' : ''}`;
-    const c = document.createElement('canvas');
-    drawThumb(c, t);
-    d.appendChild(c);
-    d.append(`#${f}` + (t?.ms ? ` · ${(t.ms / 1000).toFixed(t.ms % 1000 ? 2 : 0)}s` : ''));
-    if (t) {
-      const badge = document.createElement('span');
-      const anim = t.frames > 1;
-      badge.className = 'badge ' + (anim ? 'anim' : 'still');
-      badge.textContent = anim ? `${t.frames} fr` : 'still';
-      d.appendChild(badge);
-    }
-    d.addEventListener('click', () => guard(async () => {
-      await laser.playPreset(currentPage, f);
-      playingKey = key; laserOn = true; refreshStatus(); renderPresets();
-    }));
-    grid.appendChild(d);
-  }
-  if (!info.files) {
-    const more = Object.assign(document.createElement('button'), { textContent: '+ more' });
-    more.addEventListener('click', () => { thumbs[`${currentPage}.${n + 12}`] ??= null; renderPresets(); });
-    grid.appendChild(more);
-  }
-}
-
-function toThumb(pat, extra = {}) {
-  const step = Math.max(1, Math.ceil(pat.points.length / 500));
-  return {
-    frames: pat.frameTotal, points: pat.pointTotal, ...extra,
-    pts: pat.points.filter((_, i) => i % step === 0).map((p) => [p.x, p.y, ...p.rgb, p.blank ? 1 : 0]),
-  };
-}
-
-async function loadPreviews() {
-  const page = currentPage, info = libInfo(page);
-  const n = info.files || 12;
-  let steps = null;
-  if (info.kind === 'effect') {
-    setStatus('Reading effect steps…', 'busy');
-    const eff = await laser.readEffect(page);
-    dump.effects[page] = eff;
-    steps = new Map(eff.steps.map((s) => [s.step, s]));
-  }
-  for (let f = 1; f <= n; f++) {
-    if (page !== currentPage) return;
-    if (thumbs[`${page}.${f}`]) continue;
-    setStatus(`Reading preview ${f}/${n}…`, 'busy');
-    let pat = null, extra = {};
-    try {
-      if (steps) {
-        const st = steps.get(f);
-        if (!st) continue;
-        // Effect step: [patternLib, patternIndex, ...channels]; preview the pattern it shows.
-        extra = { ms: st.durationMs, lib: st.channels[0], idx: st.channels[1], channels: st.channels };
-        pat = await laser.readPattern(st.channels[0], st.channels[1], PALETTE, 4);
-        if (!pat) { thumbs[`${page}.${f}`] = { frames: 0, pts: [], ...extra }; saveThumbs(); renderPresets(); continue; }
-      } else {
-        pat = await laser.readPattern(page, f, PALETTE, 4);
-      }
-    } catch (e) { log({ dir: 'sys', msg: `preview ${page}.${f}: ${e.message}` }); }
-    if (!pat) { if (!info.files) break; continue; }
-    thumbs[`${page}.${f}`] = toThumb(pat, extra);
-    saveThumbs(); renderPresets();
-  }
-  refreshStatus();
-}
-$('#btnPreviews').addEventListener('click', () => guard(loadPreviews));
-renderChips(); renderPresets();
 
 const PARAM_UI = [
   ['whiteMax', 'White', 0, 255], ['redMax', 'Red', 0, 255], ['greenMax', 'Green', 0, 255], ['blueMax', 'Blue', 0, 255],
@@ -284,9 +162,9 @@ $('#btnReadLibs').addEventListener('click', () => guard(async () => {
   libs = await laser.readLibraries();
   dump.libraries = libs;
   localStorage.setItem('ol.libs', JSON.stringify(libs));
-  renderLibs(); renderChips(); renderPresets(); TL.render(); refreshStatus();
+  renderLibs(); PR.onLibrariesChanged(); TL.render(); refreshStatus();
 }));
-$('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); renderChips(); renderPresets(); TL.render(); });
+$('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); PR.onLibrariesChanged(); TL.render(); });
 $('#btnReadLists').addEventListener('click', () => guard(async () => {
   setStatus('Reading play lists…', 'busy');
   dump.playLists = await laser.readPlayLists();
@@ -339,6 +217,10 @@ $('#cSend').addEventListener('click', () => guard(async () => {
 }));
 $('#cClear').addEventListener('click', () => { logEl.innerHTML = ''; });
 $('#cInfo').addEventListener('click', () => log({ dir: 'sys', msg: JSON.stringify({ info: laser.info, setModel: laser.setModel }, null, 1) }));
+
+// ---------- presets ----------
+PR.init({ laser, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
+  onPlay: () => { laserOn = true; refreshStatus(); } });
 
 // ---------- timeline ----------
 TL.init({ laser, guard, libraryOptions, onPlayState: (on) => { if (on) { laserOn = true; refreshStatus(); } }, getRunParams: () => runParams, download });

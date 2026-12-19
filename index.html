@@ -43,11 +43,19 @@
         <div class="row">
           <h2 class="grow">Presets</h2>
           <button id="btnReadLibs2">Read library list from device</button>
-          <button id="btnPreviews">Load previews</button>
+          <button id="btnPreviews" title="Read previews again from the laser">Reload previews</button>
         </div>
         <div id="libChips" class="chips"></div>
+        <div id="seqBar" class="row seqbar" hidden>
+          <button id="seqPlay" class="primary">▶ Play steps</button>
+          <button id="seqStop">■ Stop</button>
+          <button id="seqNext">⏭ Next</button>
+          <span id="seqInfo" class="hint grow"></span>
+          <button id="seqReset">Reset</button>
+          <button id="seqExport">Export</button>
+        </div>
         <div id="presetGrid" class="presets"></div>
-        <p class="hint" id="presetHint">Pick a library, then click a preset to play it. Previews are read from the laser once and remembered. <span class="badge anim">animated</span> means the preset has several frames, <span class="badge still">still</span> means one frame.</p>
+        <p class="hint" id="presetHint">Click a tile to play it. In effects, drag tiles to reorder, use each slider to set how long a step shows, select a step to skip it, then press Play steps. Previews load in the background and never block your clicks.</p>
       </div>
       <div class="card">
         <h2>Look</h2>

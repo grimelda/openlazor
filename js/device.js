@@ -13,6 +13,7 @@ export function applyMaster(p, m) {
   };
 }
 
+const LO = { priority: 'lo' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Laser extends EventTarget {
@@ -27,7 +28,7 @@ export class Laser extends EventTarget {
     this._waiter = null;
     this._buf = [];
     this._timer = null;
-    this._queue = Promise.resolve();
+    this._hi = []; this._lo = []; this._busy = false;
   }
 
   log(dir, msg, bytes) {
@@ -100,11 +101,31 @@ export class Laser extends EventTarget {
     return plain;
   }
 
-  /** Serialise all exchanges: the device handles one request at a time. */
-  _exclusive(fn) {
-    const run = this._queue.then(fn, fn);
-    this._queue = run.catch(() => {});
-    return run;
+  /**
+   * Serialise all exchanges: the device handles one request at a time.
+   * 'hi' tasks (user actions) always run before queued 'lo' tasks (background reads).
+   */
+  _exclusive(fn, priority = 'hi') {
+    return new Promise((resolve, reject) => {
+      (priority === 'lo' ? this._lo : this._hi).push({ fn, resolve, reject });
+      this._pump();
+    });
+  }
+
+  async _pump() {
+    if (this._busy) return;
+    this._busy = true;
+    while (this._hi.length || this._lo.length) {
+      const t = (this._hi.length ? this._hi : this._lo).shift();
+      try { t.resolve(await t.fn()); } catch (e) { t.reject(e); }
+    }
+    this._busy = false;
+  }
+
+  /** Drop queued background reads (e.g. when switching library). */
+  cancelBackground() {
+    const dropped = this._lo.splice(0);
+    dropped.forEach((t) => t.reject(new Error('cancelled')));
   }
 
   async handshake() {
@@ -162,7 +183,7 @@ export class Laser extends EventTarget {
         opts.onProgress?.((k + 1) / packets.length);
       }
       return reply;
-    });
+    }, opts.priority);
   }
 
   // ---------- high level ----------
@@ -174,7 +195,7 @@ export class Laser extends EventTarget {
   async readLibraries() {
     const libs = [];
     for (let n = 1; n <= 64; n++) {
-      const lib = P.parseLibFile(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_LIB_FILE, P.payload.libFile(n)));
+      const lib = P.parseLibFile(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_LIB_FILE, P.payload.libFile(n), LO));
       if (!lib) break;
       libs.push(lib);
       if (lib.libTotal < n + 1) break;
@@ -187,7 +208,7 @@ export class Laser extends EventTarget {
     for (let idx = 1; idx <= 8; idx++) {
       let acc = null;
       for (let guard = 0; guard < 50; guard++) {
-        const part = P.parsePlayList(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PLAY_LIST, P.payload.playList(idx, acc ? acc.items.length : 0)));
+        const part = P.parsePlayList(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PLAY_LIST, P.payload.playList(idx, acc ? acc.items.length : 0), LO));
         if (!part) break;
         if (acc) acc.items.push(...part.items); else acc = part;
         if (acc.items.length >= acc.total || part.items.length === 0) break;
@@ -201,7 +222,7 @@ export class Laser extends EventTarget {
     const all = { page, steps: [] };
     let step = 1;
     for (let guard = 0; guard < 300; guard++) {
-      const r = P.parseEffectSteps(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_EFFECT_LIB_DATA, P.payload.effectSteps(page, step)));
+      const r = P.parseEffectSteps(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_EFFECT_LIB_DATA, P.payload.effectSteps(page, step), LO));
       if (!r || r.steps.length === 0) break;
       all.stepTotal = r.stepTotal; all.recLen = r.recLen;
       all.steps.push(...r.steps);
@@ -215,7 +236,7 @@ export class Laser extends EventTarget {
     let acc = null;
     for (let guard = 0; guard < maxChunks; guard++) {
       const r = P.parsePattern(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PATTERN_LIB_DATA,
-        P.payload.pattern(lib, idx, acc ? acc.points.length : 1)), palette);
+        P.payload.pattern(lib, idx, acc ? acc.points.length : 1), LO), palette);
       if (!r) break;
       if (acc) acc.points.push(...r.points); else acc = r;
       if (r.points.length === 0 || acc.points.length >= acc.pointTotal) break;
