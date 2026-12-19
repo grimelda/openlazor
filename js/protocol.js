@@ -286,6 +286,19 @@ export const SET_MODEL_FIELDS = [
   ['zoneY', 1], ['frameRate', 1], ['reserve', 96],
 ];
 
+/** Encode the full device settings block (DEVICE_SET_MODEL); reserve is zero-filled. */
+export function encodeSetModel(m) {
+  return concat(SET_MODEL_FIELDS.map(([n, w]) => u(n === 'reserve' ? 0 : (m[n] ?? 0), w)));
+}
+
+/** Color choices: 0 = the preset's own colors, 1-7 fixed colors, 'flow' = color flow (pattern 8-63). */
+export const COLORS = [
+  { id: 0, name: 'Original', css: 'conic-gradient(#fff,#f00,#ff0,#0f0,#0ff,#00f,#f0f)' },
+  { id: 1, name: 'White', css: '#fff' }, { id: 2, name: 'Red', css: '#f00' }, { id: 3, name: 'Yellow', css: '#ff0' },
+  { id: 4, name: 'Green', css: '#0f0' }, { id: 5, name: 'Cyan', css: '#0ff' }, { id: 6, name: 'Blue', css: '#00f' },
+  { id: 7, name: 'Magenta', css: '#f0f' }, { id: 'flow', name: 'Color flow', css: 'linear-gradient(90deg,#f0f,#0ff,#ff0)' },
+];
+
 export function parseSetModel(b) {
   const d = dataPayload(b); if (!d) return null;
   const [f] = readFields(d.payload, 0, SET_MODEL_FIELDS.filter(([n]) => n !== 'reserve'));
@@ -293,7 +306,8 @@ export function parseSetModel(b) {
 }
 
 export const RUN_FIELDS = [
-  ['whiteMax', 1, 255], ['redMax', 1, 255], ['greenMax', 1, 255], ['blueMax', 1, 255],
+  // Color maxima are percentages (0-100) in the vendor app.
+  ['whiteMax', 1, 100], ['redMax', 1, 100], ['greenMax', 1, 100], ['blueMax', 1, 100],
   ['colorMode', 1, 0], ['colorSpeed', 1, 8], ['playMode', 1, 0], ['workMode', 1, 1],
   ['autoSpeed', 1, 50], ['musicDb', 1, 80], ['sizeX', 2, 100], ['sizeY', 2, 100],
   ['positionX', 2, 128], ['positionY', 2, 128], ['rotateZ', 2, 0], ['rotateX', 2, 0], ['rotateY', 2, 0],
@@ -361,6 +375,6 @@ export const payload = {
   writePlayList: (index, items) => concat([u(index), u(items.length), ...items.flatMap((it) => [u(it.page), u(it.file)])]),
   effectSteps: (page, step) => concat([u(page), u(0), u(step)]),
   pattern: (lib, idx, offset = 0) => concat([u(lib), u(0), u(idx), u(0, 2), u(1, 2), u(0), u(0, 2), u(offset, 2)]),
-  /** Play a single effect step live: duration in ms (50 ms units), channel values. */
+  /** Play a single effect step live: duration in ms (50 ms units), channel values (send with opts {r:1,l:1}). */
   playEffectStep: (index, durationMs, channels) => concat([u(0), u(index), u(Math.round(durationMs / 50), 2), Uint8Array.from(channels)]),
 };

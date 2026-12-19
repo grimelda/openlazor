@@ -1,8 +1,10 @@
 import * as P from './protocol.js';
-import { Laser } from './device.js';
+import { Laser, finalParams } from './device.js';
 import { PALETTE } from './palette.js';
+import { Player } from './player.js';
 import * as TL from './timeline.js';
-import * as PR from './presets.js';
+import * as LIB from './library.js';
+import * as ED from './stepedit.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -11,19 +13,19 @@ window.laser = laser; // handy for experimenting from DevTools
 // ---------- state ----------
 let libs = JSON.parse(localStorage.getItem('ol.libs') || 'null');   // read from device
 if (libs && !libs[0]?.kind) libs = null; // stored by an older version
-if (localStorage.getItem('ol.thumbsVer') !== '2') { localStorage.removeItem('ol.thumbs'); localStorage.setItem('ol.thumbsVer', '2'); }
-let runParams = { ...P.defaultRunParams(), ...JSON.parse(localStorage.getItem('ol.run') || '{}') };
+let runParams = { ...P.defaultRunParams(), ...JSON.parse(localStorage.getItem('ol.run2') || '{}') };
 let laserOn = false;
+let lastSent = null;       // last item sent to the laser outside the timeline player
 const dump = { device: null, libraries: null, playLists: null, effects: {}, patterns: {} };
 
 // ---------- helpers ----------
 function setStatus(text, cls) { const s = $('#status'); s.textContent = text; s.className = 'status ' + cls; }
-function toast(msg) { log({ dir: 'sys', msg }); setStatus(msg, laser.connected ? 'on' : 'off'); }
 async function guard(fn) {
   try { return await fn(); }
   catch (e) { console.error(e); log({ dir: 'sys', msg: 'error: ' + e.message }); alertLine(e.message); }
 }
 function alertLine(m) { setStatus('Error: ' + m, 'busy'); setTimeout(() => refreshStatus(), 4000); }
+function flash(m) { setStatus(m, 'on'); setTimeout(() => refreshStatus(), 2500); }
 function refreshStatus() {
   if (laser.connected) setStatus(`Connected: ${laser.info.name}`, 'on');
   else setStatus('Not connected', 'off');
@@ -45,24 +47,70 @@ export function libraryOptions() {
       name: `${KIND_LABEL[l.kind]} · ${l.name}`,
     }));
   }
-  // Not read yet: plain page numbers.
   return Array.from({ length: 12 }, (_, i) => i + 1).map((n) => ({ page: n, label: `Page ${n}`, kind: '?', name: `Page ${n}`, files: 0 }));
 }
 
 // ---------- master ----------
-laser.master = { brightness: 255, speed: 100, colorSpeed: 8, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master') || '{}') };
-const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mColor', 'colorSpeed', '#mColorV'], ['#mFps', 'fps', '#mFpsV'], ['#mScan', 'scan', '#mScanV']];
-for (const [sel, key, out] of M) {
+const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, colorSpeed: 8, flow: 8, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
+const lengthFactor = () => master.length || 1;
+for (const c of P.COLORS) $('#mColorMode').add(new Option(c.name, c.id));
+const MASTER_UI = [
+  ['#mBright', 'brightness', '#mBrightV', (v) => v + '%'], ['#mSize', 'size', '#mSizeV', (v) => v + '%'],
+  ['#mSpeed', 'speed', '#mSpeedV', (v) => v + '%'], ['#mLength', 'length', '#mLengthV', (v) => '×' + v],
+  ['#mColorMode', 'color'], ['#mColor', 'colorSpeed', '#mColorV', String], ['#mFlow', 'flow', '#mFlowV', String],
+  ['#mFps', 'fps', '#mFpsV', (v) => v + 'Hz'], ['#mScan', 'scan', '#mScanV', String],
+];
+function syncMasterUI() {
+  $('#mFlowWrap').hidden = master.color !== 'flow';
+  $('#mColor').disabled = master.color !== 'flow';
+}
+for (const [sel, key, out, fmt] of MASTER_UI) {
   const el = $(sel);
-  el.value = laser.master[key];
-  if (out) $(out).textContent = el.value;
-  el.addEventListener('input', () => {
-    laser.master[key] = +el.value;
-    if (out) $(out).textContent = el.value;
-    localStorage.setItem('ol.master', JSON.stringify(laser.master));
-    sendParamsSoon(true);
+  el.value = master[key];
+  if (out) $(out).textContent = fmt(master[key]);
+  el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+    master[key] = key === 'color' ? (el.value === 'flow' ? 'flow' : +el.value) : +el.value;
+    if (out) $(out).textContent = fmt(master[key]);
+    localStorage.setItem('ol.master2', JSON.stringify(master));
+    syncMasterUI();
+    if (key === 'length') { TL.render(); return; }
+    resendLook();
   });
 }
+syncMasterUI();
+
+// ---------- sending ----------
+/** Send an item (library entry or timeline step) to the laser with its look. */
+async function sendItem(item) {
+  await laser.setRunParams(finalParams(runParams, item.look, master));
+  if (item.channels?.length) await laser.playChannels(item.channels, (item.seconds || 5) * 1000);
+  else await laser.playPreset(item.page, item.n);
+  laserOn = true; refreshStatus();
+}
+async function playNow(item, force = false) {
+  if (player.state === 'playing' && !force) return;
+  if (force && player.state === 'playing') player.pause();
+  lastSent = item;
+  await guard(() => sendItem(item));
+  LIB.render();
+}
+let lookTimer = null;
+/** Master or fine-tune changed: resend run parameters for whatever is showing. */
+function resendLook() {
+  localStorage.setItem('ol.run2', JSON.stringify(runParams));
+  if (!laser.connected) return;
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => {
+    const look = (player.active ? player.item?.look : lastSent?.look) || {};
+    guard(() => laser.setRunParams(finalParams(runParams, look, master)));
+  }, 120);
+}
+
+// ---------- player ----------
+const player = new Player((item) => guard(() => sendItem(item)));
+player.lengthFactor = lengthFactor;
+player.addEventListener('change', () => LIB.render());
+$('#tabTlIcon').addEventListener('click', (e) => { e.stopPropagation(); player.toggle(TL.currentTimeline()); });
 
 // ---------- log ----------
 const logEl = $('#log');
@@ -76,7 +124,7 @@ function log({ dir, msg, bytes }) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 laser.addEventListener('log', (e) => log(e.detail));
-laser.addEventListener('disconnected', () => { laserOn = false; refreshStatus(); TL.stop(); });
+laser.addEventListener('disconnected', () => { laserOn = false; refreshStatus(); player.pause(); });
 
 // ---------- tabs ----------
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
@@ -93,43 +141,54 @@ $('#btnConnect').addEventListener('click', () => guard(async () => {
   catch (e) { refreshStatus(); throw e; }
   dump.device = { ...laser.info, setModel: laser.setModel };
   refreshStatus();
-  if (!libs?.length || !libs[0].kind) $('#btnReadLibs').click(); else PR.onConnected();
+  if (!libs?.length || !libs[0].kind) $('#btnReadLibs').click(); else LIB.onConnected();
 }));
 $('#btnLaser').addEventListener('click', () => guard(async () => {
   await laser.laser(!laserOn); laserOn = !laserOn; refreshStatus();
 }));
 
+// ---------- fine-tune look ----------
 const PARAM_UI = [
-  ['whiteMax', 'White', 0, 255], ['redMax', 'Red', 0, 255], ['greenMax', 'Green', 0, 255], ['blueMax', 'Blue', 0, 255],
   ['sizeX', 'Size X', 10, 100], ['sizeY', 'Size Y', 10, 100],
   ['positionX', 'Position X', 0, 255], ['positionY', 'Position Y', 0, 255],
   ['rotateZ', 'Rotate Z', 0, 360], ['rotateX', 'Rotate X', 0, 360], ['rotateY', 'Rotate Y', 0, 360],
+  ['whiteMax', 'White %', 0, 100], ['redMax', 'Red %', 0, 100], ['greenMax', 'Green %', 0, 100], ['blueMax', 'Blue %', 0, 100],
   ['playMode', 'Device play mode', 0, 3, P.PLAY_MODES],
 ];
-let sendTimer = null;
-function sendParamsSoon(force = false) {
-  localStorage.setItem('ol.run', JSON.stringify(runParams));
-  if ((!force && !$('#liveParams').checked) || !laser.connected) return;
-  clearTimeout(sendTimer);
-  sendTimer = setTimeout(() => guard(() => laser.setRunParams(runParams)), 120);
-}
+let linkSize = localStorage.getItem('ol.linkSize') !== '0';
+const paramEls = {};
 for (const [key, label, min, max, names] of PARAM_UI) {
   const l = document.createElement('label');
   if (names) {
     const s = document.createElement('select');
     names.forEach((n, i) => s.add(new Option(n, i)));
     s.value = runParams[key];
-    s.addEventListener('change', () => { runParams[key] = +s.value; sendParamsSoon(); });
+    s.addEventListener('change', () => { runParams[key] = +s.value; if ($('#liveParams').checked) resendLook(); });
     l.append(label, s);
   } else {
     const r = Object.assign(document.createElement('input'), { type: 'range', min, max, value: runParams[key] });
     const v = Object.assign(document.createElement('span'), { className: 'v', textContent: runParams[key] });
-    r.addEventListener('input', () => { runParams[key] = +r.value; v.textContent = r.value; sendParamsSoon(); });
+    paramEls[key] = [r, v];
+    r.addEventListener('input', () => {
+      runParams[key] = +r.value; v.textContent = r.value;
+      if (linkSize && (key === 'sizeX' || key === 'sizeY')) {
+        const other = key === 'sizeX' ? 'sizeY' : 'sizeX';
+        runParams[other] = +r.value; paramEls[other][0].value = r.value; paramEls[other][1].textContent = r.value;
+      }
+      if ($('#liveParams').checked) resendLook();
+    });
     l.append(label, r, v);
   }
   $('#runParams').appendChild(l);
+  if (key === 'sizeY') {
+    const ll = document.createElement('label');
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: linkSize });
+    cb.addEventListener('change', () => { linkSize = cb.checked; localStorage.setItem('ol.linkSize', linkSize ? '1' : '0'); });
+    ll.append(cb, 'Link size X+Y');
+    $('#runParams').appendChild(ll);
+  }
 }
-$('#btnSendParams').addEventListener('click', () => guard(() => laser.setRunParams(runParams)));
+$('#btnSendParams').addEventListener('click', () => { resendLook(); });
 
 // ---------- device presets ----------
 function renderLibs() {
@@ -146,7 +205,7 @@ function renderLibs() {
       const b = document.createElement('button'); b.textContent = f;
       b.title = `Play ${l.name} #${f}`;
       b.addEventListener('click', () => guard(async () => {
-        await laser.playPreset(l.pageNumber, f); laserOn = true; refreshStatus();
+        await playNow(LIB.makeItem(l.pageNumber, f), true);
         $('#detPage').value = l.pageNumber; $('#detIdx').value = f;
       }));
       d.querySelector('.files').appendChild(b);
@@ -162,9 +221,9 @@ $('#btnReadLibs').addEventListener('click', () => guard(async () => {
   libs = await laser.readLibraries();
   dump.libraries = libs;
   localStorage.setItem('ol.libs', JSON.stringify(libs));
-  renderLibs(); PR.onLibrariesChanged(); TL.render(); refreshStatus();
+  renderLibs(); LIB.onLibrariesChanged(); TL.render(); refreshStatus();
 }));
-$('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); PR.onLibrariesChanged(); TL.render(); });
+$('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); LIB.onLibrariesChanged(); TL.render(); });
 $('#btnReadLists').addEventListener('click', () => guard(async () => {
   setStatus('Reading play lists…', 'busy');
   dump.playLists = await laser.readPlayLists();
@@ -218,12 +277,36 @@ $('#cSend').addEventListener('click', () => guard(async () => {
 $('#cClear').addEventListener('click', () => { logEl.innerHTML = ''; });
 $('#cInfo').addEventListener('click', () => log({ dir: 'sys', msg: JSON.stringify({ info: laser.info, setModel: laser.setModel }, null, 1) }));
 
-// ---------- presets ----------
-PR.init({ laser, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
-  onPlay: () => { laserOn = true; refreshStatus(); } });
+// ---------- steps: add, edit, download ----------
+function addToTimeline(items, tlId) {
+  const tl = TL.addItems(items, tlId);
+  flash(`Added ${items.length} step${items.length > 1 ? 's' : ''} to “${tl.name}”`);
+  LIB.render(); LIB.kick();
+}
+function downloadStep(item) {
+  download(`${item.name.replace(/\W+/g, '_')}.step.openlazor.json`, {
+    format: 'openlazor-step', version: 1,
+    step: { page: item.page, n: item.n, kind: item.kind, name: item.name, seconds: item.seconds, look: item.look || {}, channels: item.channels },
+    device: LIB.stepMeta(item.page, item.n),
+    preview: LIB.thumbFor(item.page, item.n),
+  });
+}
 
-// ---------- timeline ----------
-TL.init({ laser, guard, libraryOptions, onPlayState: (on) => { if (on) { laserOn = true; refreshStatus(); } }, getRunParams: () => runParams, download });
+const shared = {
+  laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
+  lengthFactor, playNow, addToTimeline, downloadStep,
+  openEditor: (item, context) => ED.open(item, context),
+  updateItem: (item) => TL.updateItem(item),
+  drawThumb: (...a) => LIB.drawThumb(...a), thumbFor: (...a) => LIB.thumbFor(...a), stepMeta: (...a) => LIB.stepMeta(...a),
+  timelines: () => TL.list(), currentTimelineItems: () => TL.currentItems(),
+  onTimelineChanged: () => { LIB.render(); LIB.kick(); },
+  onPreviews: () => TL.render(),
+  get lastSent() { return lastSent; },
+};
+ED.init(shared);
+LIB.init(shared);
+TL.init(shared);
+LIB.render();
 
 refreshStatus();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

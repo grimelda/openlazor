@@ -1,16 +1,34 @@
 // Web Bluetooth device wrapper: connect, handshake, encrypted request/response.
 import * as P from './protocol.js';
 
-/** Master: brightness scales all color maxima, speed (%) scales autoSpeed, color speed, fps and scan rate override. */
-export function applyMaster(p, m) {
-  if (!m) return p;
-  const k = (m.brightness ?? 255) / 255;
-  return {
-    ...p,
-    whiteMax: Math.round((p.whiteMax ?? 255) * k), redMax: Math.round((p.redMax ?? 255) * k),
-    greenMax: Math.round((p.greenMax ?? 255) * k), blueMax: Math.round((p.blueMax ?? 255) * k),
-    autoSpeed: Math.max(0, Math.min(100, Math.round((p.autoSpeed ?? 50) * (m.speed ?? 100) / 100))), colorSpeed: m.colorSpeed ?? p.colorSpeed, frameRate: m.fps ?? p.frameRate, scannerRate: m.scan ?? p.scannerRate,
-  };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+
+/**
+ * Final run parameters = base look, then step overrides, then master.
+ * Brightness and size are percentages; speed is a percentage of autoSpeed.
+ * look.color / master.color: 0 original, 1-7 fixed, 'flow'.
+ */
+export function finalParams(base, look = {}, m = {}) {
+  const p = { ...base };
+  const bright = (look.bright ?? 100) * (m.brightness ?? 100) / 100;
+  for (const k of ['whiteMax', 'redMax', 'greenMax', 'blueMax']) p[k] = clamp((p[k] ?? 100) * bright / 100, 0, 100);
+  const size = (look.size ?? 100) * (m.size ?? 100) / 100;
+  p.sizeX = clamp((p.sizeX ?? 100) * size / 100, 10, 100);
+  p.sizeY = clamp((p.sizeY ?? 100) * size / 100, 10, 100);
+  p.autoSpeed = clamp((p.autoSpeed ?? 50) * (look.speed ?? 100) / 100 * (m.speed ?? 100) / 100, 0, 100);
+  if (look.rotateZ != null) p.rotateZ = look.rotateZ;
+  const color = look.color ?? m.color ?? 0;
+  if (color === 'flow') {
+    p.colorMode = clamp(look.flow ?? m.flow ?? 8, 8, 63);
+    p.colorSpeed = clamp(look.colorSpeed ?? m.colorSpeed ?? 8, 8, 63);
+  } else {
+    p.colorMode = +color || 0;
+    p.colorSpeed = clamp(m.colorSpeed ?? 8, 8, 63);
+  }
+  p._colorFunc = color === 'flow' ? null : (+color || 11); // device setting: 11 = original colors
+  if (m.fps) p.frameRate = clamp(m.fps, 30, 120);
+  if (m.scan) p.scannerRate = clamp(m.scan, 10, 40);
+  return p;
 }
 
 const LO = { priority: 'lo' };
@@ -189,8 +207,26 @@ export class Laser extends EventTarget {
   // ---------- high level ----------
   laser(on) { return this.command(P.FN.MY_DEVICE, P.ACT.ENABLE_LASER_OUTPUT, P.payload.laser(on)); }
   playPreset(page, file) { return this.command(P.FN.PATTERN_LIBRARY, P.LIB_ACT.FRAME_PLAYING, P.payload.playPreset(page, file)); }
-  /** Run parameters with the master controls applied on top. */
-  setRunParams(p) { return this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, P.encodeRunParams(applyMaster(p, this.master))); }
+  /** Send run parameters (already final). Also updates the device color function when it changes. */
+  async setRunParams(p) {
+    await this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, P.encodeRunParams(p));
+    if (p._colorFunc != null && this.setModel && this.setModel.colorFunc !== p._colorFunc) {
+      await this.writeSetModel({ colorFunc: p._colorFunc });
+    }
+  }
+
+  /** Change device settings (DEVICE_SET_MODEL); needs the settings read at connect. */
+  async writeSetModel(changes) {
+    if (!this.setModel) throw new Error('device settings not read yet');
+    const m = { ...this.setModel, ...changes };
+    await this.command(P.FN.MY_DEVICE, P.ACT.DEVICE_SET_MODEL, P.encodeSetModel(m));
+    this.setModel = m;
+  }
+
+  /** Experimental: show one effect step from raw channel values. */
+  playChannels(channels, durationMs = 5000) {
+    return this.command(P.FN.PATTERN_LIBRARY, P.LIB_ACT.PLAYING_EFFECT, P.payload.playEffectStep(0, durationMs, channels), { r: 1, l: 1 });
+  }
 
   async readLibraries() {
     const libs = [];

@@ -18,11 +18,15 @@
   </header>
   <div id="master" class="master">
     <b>Master</b>
-    <label>Brightness <input type="range" id="mBright" min="0" max="255"><span class="v" id="mBrightV"></span></label>
-    <label>Speed % <input type="range" id="mSpeed" min="10" max="200"><span class="v" id="mSpeedV"></span></label>
-    <label>Color speed <input type="range" id="mColor" min="0" max="100"><span class="v" id="mColorV"></span></label>
-    <label>Frame rate Hz <input type="range" id="mFps" min="30" max="120"><span class="v" id="mFpsV"></span></label>
-    <label>Scan speed kpps <input type="range" id="mScan" min="10" max="40"><span class="v" id="mScanV"></span></label>
+    <label>Brightness <input type="range" id="mBright" min="0" max="100"><span class="v" id="mBrightV"></span></label>
+    <label>Size <input type="range" id="mSize" min="10" max="100"><span class="v" id="mSizeV"></span></label>
+    <label>Speed <input type="range" id="mSpeed" min="10" max="300"><span class="v" id="mSpeedV"></span></label>
+    <label title="Multiplies every step's time in a timeline">Length <input type="range" id="mLength" min="0.25" max="4" step="0.25"><span class="v" id="mLengthV"></span></label>
+    <label>Color <select id="mColorMode"></select></label>
+    <label title="Only works in Color flow mode">Color speed <input type="range" id="mColor" min="8" max="63"><span class="v" id="mColorV"></span></label>
+    <label id="mFlowWrap" title="Color flow style">Flow style <input type="range" id="mFlow" min="8" max="63"><span class="v" id="mFlowV"></span></label>
+    <label>Frame rate <input type="range" id="mFps" min="30" max="120"><span class="v" id="mFpsV"></span></label>
+    <label>Scan kpps <input type="range" id="mScan" min="10" max="40"><span class="v" id="mScanV"></span></label>
   </div>
 
   <div id="unsupported" class="banner" hidden>
@@ -30,74 +34,80 @@
   </div>
 
   <nav>
-    <button data-tab="play" class="active">Play</button>
-    <button data-tab="timeline">Timelines</button>
-    <button data-tab="library">Device presets</button>
+    <button data-tab="timeline" class="active">Timeline <span id="tabTlIcon" class="tabicon" role="button">▶</span></button>
+    <button data-tab="library">Library</button>
+    <button data-tab="device">Device</button>
     <button data-tab="console">Console</button>
   </nav>
 
   <main>
-    <!-- PLAY -->
-    <section id="tab-play" class="tab active">
-      <div class="card">
-        <div class="row">
-          <h2 class="grow">Presets</h2>
-          <button id="btnReadLibs2">Read library list from device</button>
-          <button id="btnPreviews" title="Read previews again from the laser">Reload previews</button>
-        </div>
-        <div id="libChips" class="chips"></div>
-        <div id="seqBar" class="row seqbar" hidden>
-          <button id="seqPlay" class="primary">▶ Play steps</button>
-          <button id="seqStop">■ Stop</button>
-          <button id="seqNext">⏭ Next</button>
-          <span id="seqInfo" class="hint grow"></span>
-          <button id="seqReset">Reset</button>
-          <button id="seqExport">Export</button>
-        </div>
-        <div id="presetGrid" class="presets"></div>
-        <p class="hint" id="presetHint">Click a tile to play it. In effects, drag tiles to reorder, use each slider to set how long a step shows, select a step to skip it, then press Play steps. Previews load in the background and never block your clicks.</p>
-      </div>
-      <div class="card">
-        <h2>Look</h2>
-        <div id="runParams" class="grid"></div>
-        <div class="row"><label><input type="checkbox" id="liveParams" checked> Send changes live</label>
-          <button id="btnSendParams">Send now</button></div>
-      </div>
-    </section>
-
-    <!-- TIMELINE -->
-    <section id="tab-timeline" class="tab">
+    <!-- TIMELINE (dashboard) -->
+    <section id="tab-timeline" class="tab active">
       <div class="card">
         <div class="row">
           <select id="tlSelect"></select>
           <button id="tlNew">New</button>
           <button id="tlRename">Rename</button>
           <button id="tlDelete" class="danger">Delete</button>
-          <span class="spacer"></span>
-          <button id="tlImport">Import</button>
-          <button id="tlExport">Export</button>
-          <input type="file" id="tlFile" accept=".json,application/json" hidden>
-        </div>
-      </div>
-      <div class="card">
-        <div class="row">
-          <h2 class="grow">Chapters</h2>
           <label><input type="checkbox" id="tlLoop" checked> Loop</label>
-          <button id="tlPlay" class="primary">▶ Play</button>
-          <button id="tlStop">■ Stop</button>
+          <span class="spacer"></span>
+          <button id="tlImport" title="Import a timeline or step file">Import</button>
+          <button id="tlExport">Export</button>
+          <input type="file" id="tlFile" accept=".json,application/json" multiple hidden>
         </div>
-        <div id="tlNow" class="hint"></div>
-        <table class="chapters">
-          <thead><tr><th></th><th>Name</th><th>Library</th><th>#</th><th>Seconds</th><th>Pause</th><th>Bright</th><th>Color</th><th>Speed</th><th>Size</th><th>Rotate</th><th></th></tr></thead>
-          <tbody id="tlBody"></tbody>
-        </table>
-        <button id="tlAdd">+ Add chapter</button>
-        <p class="hint">The app plays the timeline itself, so each chapter gets its own time. Keep this tab open while it plays.</p>
+        <div class="row transport">
+          <button id="tlPrev" title="Previous step">⏮</button>
+          <button id="tlPlay" class="primary">▶ Play</button>
+          <button id="tlStop" title="Stop">⏹</button>
+          <button id="tlNext" title="Next step">⏭</button>
+          <div class="now grow"><div id="tlNow">Stopped</div><div class="nowbar"><i id="tlNowBar"></i></div></div>
+          <span id="tlTotal" class="hint"></span>
+        </div>
+        <div class="row selbar">
+          <span id="tlSelInfo" class="hint grow"></span>
+          <button id="tlFromHere">▶ Play from here</button>
+          <button id="tlEdit">Edit…</button>
+          <button id="tlSkip">Skip</button>
+          <button id="tlDup">Duplicate</button>
+          <button id="tlDownload">Download</button>
+          <button id="tlRemove" class="danger">Remove</button>
+        </div>
+        <div id="tlGrid" class="presets"></div>
+        <p id="tlEmpty" class="hint">This timeline is empty. Go to <b>Library</b>, select a step and press <b>Add to timeline</b> (or double-click a tile).</p>
       </div>
     </section>
 
     <!-- LIBRARY -->
     <section id="tab-library" class="tab">
+      <div class="card">
+        <div class="row">
+          <h2 class="grow">Library</h2>
+          <button id="btnReadLibs2">Read library list from device</button>
+          <button id="btnPreviews" title="Read previews of this library again">Reload previews</button>
+        </div>
+        <div id="libChips" class="chips"></div>
+        <div id="libActions" class="row selbar">
+          <span id="libSel" class="hint grow"></span>
+          <button id="libPlay">▶ Play now</button>
+          <button id="libEdit">Edit…</button>
+          <button id="libDownload">Download</button>
+          <button id="libAdd" class="primary">+ Add to timeline</button>
+          <select id="libTl" title="Which timeline"></select>
+          <button id="libAddAll">+ Add all steps</button>
+        </div>
+        <div id="presetGrid" class="presets"></div>
+        <p class="hint">Click a tile to play it (while a timeline is playing, clicks only select). Double-click adds it to the timeline. Previews load in the background and never block your clicks.</p>
+      </div>
+      <details class="card">
+        <summary><h2>Fine-tune look</h2></summary>
+        <div id="runParams" class="grid"></div>
+        <div class="row"><label><input type="checkbox" id="liveParams" checked> Send changes live</label>
+          <button id="btnSendParams">Send now</button></div>
+      </details>
+    </section>
+
+    <!-- DEVICE -->
+    <section id="tab-device" class="tab">
       <div class="card">
         <div class="row">
           <button id="btnReadLibs">Read libraries from device</button>
@@ -111,8 +121,8 @@
       <div class="card">
         <h2>Preset detail</h2>
         <div class="row">
-          <label>Library page <input id="detPage" type="number" min="1" value="7"></label>
-          <label>Pattern # <input id="detIdx" type="number" min="1" value="1"></label>
+          <label>Library page <input id="detPage" type="number" min="1" value="255"></label>
+          <label>Number <input id="detIdx" type="number" min="1" value="1"></label>
           <button id="btnReadEffect">Read effect steps</button>
           <button id="btnReadPattern">Read pattern points</button>
         </div>
@@ -140,6 +150,20 @@
       <pre id="log" class="out log"></pre>
     </section>
   </main>
+
+  <dialog id="editDlg">
+    <form method="dialog">
+      <h2 id="editTitle">Edit step</h2>
+      <div id="editBody"></div>
+      <div class="row">
+        <button id="editPreview">▶ Preview on laser</button>
+        <button id="editDownload">Download</button>
+        <span class="spacer"></span>
+        <button id="editCancel">Cancel</button>
+        <button id="editSave" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>

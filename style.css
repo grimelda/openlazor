@@ -1,3 +1,4 @@
+[hidden] { display:none !important; }
 :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --mute:#8b949e; --acc:#39d0a0; --warn:#f0883e; --bad:#f85149; }
 * { box-sizing: border-box; }
 body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--fg); }
@@ -78,3 +79,32 @@ canvas { background:#000; border-radius:6px; border:1px solid var(--line); margi
 .preset .skipbtn { margin-top:4px; width:100%; padding:2px; font-size:12px; }
 .presets { grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); }
 .seqbar { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
+
+/* tabs */
+.tabicon { display:inline-block; margin-left:6px; width:22px; height:22px; line-height:22px; border-radius:50%; background:#21262d; font-size:11px; text-align:center; color:var(--mute); }
+.tabicon.on { background:var(--acc); color:#04231a; }
+.tabicon:hover { outline:1px solid var(--mute); }
+/* transport */
+.transport button { font-size:16px; min-width:44px; }
+.now { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.nowbar { height:4px; background:#21262d; border-radius:2px; overflow:hidden; }
+.nowbar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s linear; }
+.selbar { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
+.preset .pos { position:absolute; top:6px; left:8px; font-size:11px; color:var(--mute); }
+.badge.edit { background:#4a3a1f; color:#ffd58a; position:absolute; top:6px; right:6px; }
+.preset .prog { display:none; position:relative; height:16px; margin-top:4px; background:#21262d; border-radius:4px; overflow:hidden; }
+.preset .prog i { position:absolute; left:0; top:0; bottom:0; background:#0f3d2e; }
+.preset .prog b { position:relative; font-size:11px; font-weight:500; color:var(--acc); }
+details.card summary { cursor:pointer; list-style:none; }
+details.card summary h2 { display:inline; }
+/* dialog */
+dialog { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:12px; width:min(640px, 94vw); padding:16px; }
+dialog::backdrop { background:rgba(0,0,0,.6); }
+.edtop { display:flex; gap:14px; align-items:flex-start; margin-bottom:10px; }
+.edtop canvas { width:160px; height:160px; margin:0; }
+.edrow { display:flex; gap:8px; align-items:center; margin:6px 0; color:var(--mute); font-size:13px; }
+.edrow > span:first-of-type { width:110px; }
+.edrow input[type=range] { flex:1; }
+.edrow .v { width:56px; text-align:right; color:var(--fg); }
+.colors .swatch { width:26px; height:26px; padding:0; border-radius:50%; font-size:11px; color:#fff; }
+.colors .swatch.on { outline:2px solid var(--acc); outline-offset:2px; }
