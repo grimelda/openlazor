@@ -57,7 +57,7 @@ export function libraryOptions() {
 }
 
 // ---------- master ----------
-const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, cspeed: 30, flow: 8, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
+const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, cspeed: 30, ctype: 'fade', flow: 8, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
 delete master.fps; delete master.scan;   // moved to Fine-tune look
 const lengthFactor = () => master.length || 1;
 const saveMaster = () => localStorage.setItem('ol.master2', JSON.stringify(master));
@@ -88,6 +88,10 @@ for (const [sel, key, fmt] of MASTER_UI) {
     toFlow(); saveMaster(); resendLook();
   });
 }
+const CTYPE_LABEL = { fade: 'fade', run: 'run' };
+const drawCtype = () => { $('#mCtype').textContent = CTYPE_LABEL[master.ctype]; $('#mCtype').title = master.ctype === 'fade' ? 'Each drawn item fades from color to color (click: color running through)' : 'One color with the next running through it (click: fade per item)'; };
+$('#mCtype').addEventListener('click', () => { master.ctype = master.ctype === 'fade' ? 'run' : 'fade'; drawCtype(); saveMaster(); resendLook(); });
+drawCtype();
 // master bar: always on top, compact while scrolled down
 let compact = false;
 window.addEventListener('scroll', () => {
@@ -107,7 +111,7 @@ function lookOf(item) {
   let look = item && player.active && player.item === item && player.timeline ? TLS.lookFor(player.timeline, item, player.mod) : { ...(item?.look || {}) };
   const o = sound.on && sound.overlay;
   if (o) {   // sound mode decides color and flow; it only slows or keeps the motion
-    look = { ...look, color: o.color, flow: o.flow ?? look.flow, cspeed: o.cspeed ?? look.cspeed };
+    look = { ...look, color: o.color, flow: o.flow ?? look.flow, cspeed: o.cspeed ?? look.cspeed, ctype: o.ctype ?? look.ctype };
     if (o.speed) look.speed = Math.round((look.speed ?? 100) * o.speed / 100);
   }
   return look;
@@ -350,8 +354,6 @@ for (const [key, label, min, max, names] of PARAM_UI) {
   }
 }
 $('#btnSendParams').addEventListener('click', () => { resendLook(); });
-$('#csReverse').checked = localStorage.getItem('ol.csReverse') === '1';
-$('#csReverse').addEventListener('change', (e) => { localStorage.setItem('ol.csReverse', e.target.checked ? '1' : '0'); resendLook(); });
 $('#btnResetParams').addEventListener('click', () => {
   for (const [key] of PARAM_UI) setParam(key, DEFAULTS[key]);
   liveParam();

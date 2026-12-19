@@ -4,12 +4,14 @@ import { colorSpec } from './colors.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
-/** Color speed 0-100 % (0 = slowest) to the laser's 8-63. On this laser a higher number is slower
- *  (8 is the fastest), unless "reverse" is set in Fine-tune. The low end gets more resolution. */
-export function colorSpeedToDevice(pct) {
+/** Color speed byte (8-63) holds two kinds of color change (found by testing on the laser):
+ *    8-31  'run'  : one color with the next color running through it; higher = faster
+ *    32-63 'fade' : each drawn item fades slowly from color to color; higher = faster
+ *  pct 0-100 (0 = slowest) is spread over the chosen range. */
+export const COLOR_TRANSITIONS = { fade: 'Fade per item', run: 'Color running through' };
+export function colorSpeedToDevice(pct, type = 'fade') {
   const t = Math.max(0, Math.min(100, pct)) / 100;
-  const k = Math.round(55 * Math.pow(t, 1.6));            // 0..55, gentle at the slow end
-  return localStorage.getItem('ol.csReverse') === '1' ? 8 + k : 63 - k;
+  return type === 'run' ? 8 + Math.round(23 * t) : 32 + Math.round(31 * t);
 }
 
 /**
@@ -28,7 +30,7 @@ export function finalParams(base, look = {}, m = {}) {
   if (look.rotateZ != null) p.rotateZ = look.rotateZ;
   const color = look.color ?? m.color ?? 0;
   const spec = colorSpec(color);
-  const cs = colorSpeedToDevice(look.cspeed ?? m.cspeed ?? 30);
+  const cs = colorSpeedToDevice(look.cspeed ?? m.cspeed ?? 30, look.ctype ?? m.ctype ?? 'fade');
   if (spec.mode === 'flow') {
     p.colorMode = clamp(look.flow ?? m.flow ?? 8, 8, 63);
     p.colorSpeed = cs;

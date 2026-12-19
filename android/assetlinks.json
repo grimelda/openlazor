@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.grimelda.openlazor",
+    "sha256_cert_fingerprints": ["0A:13:08:07:26:62:E7:5E:FA:0E:B6:A3:F3:21:A5:2A:7D:18:A8:50:31:8A:C9:2E:CD:DD:89:BB:56:DE:65:BA"]
+  }
+}]

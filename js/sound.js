@@ -113,10 +113,10 @@ export class SoundMode extends EventTarget {
 
   _setState(s) {
     this.state = s;
-    if (s === 'burst') this.overlay = { color: 'flow', flow: pick(hecticSet()), cspeed: 70 };
+    if (s === 'burst') this.overlay = { color: 'flow', flow: pick(hecticSet()), cspeed: 70, ctype: 'run' };
     else if (s === 'static') this.overlay = { color: pick(STATIC_COLORS), speed: 40 };
-    else if (s === 'serene') this.overlay = { color: 'flow', flow: this.calmFlow, cspeed: 5, speed: 60 };
-    else this.overlay = { color: 'flow', flow: this.calmFlow, cspeed: 20 };
+    else if (s === 'serene') this.overlay = { color: 'flow', flow: this.calmFlow, cspeed: 5, ctype: 'fade', speed: 60 };
+    else this.overlay = { color: 'flow', flow: this.calmFlow, cspeed: 20, ctype: 'fade' };
     this.dispatchEvent(new Event('change'));
   }
 }

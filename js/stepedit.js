@@ -104,7 +104,11 @@ export function open(original, context) {
   const flow = flowPicker(item.look.flow ?? 8, (n) => { item.look.flow = n; toFlow(); changedLook(); });
   fspeed.addEventListener('input', () => { fspeedV.textContent = fspeed.value + '%'; });
   fspeed.addEventListener('change', () => { item.look.cspeed = +fspeed.value; toFlow(); changedLook(); });   // on release: each write blanks the laser
-  flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV);
+  const ctype = el('select', { title: 'Kind of color change' });
+  for (const [v, l] of [['', 'master'], ['fade', 'fade per item'], ['run', 'color running through']]) ctype.add(new Option(l, v));
+  ctype.value = item.look.ctype || '';
+  ctype.addEventListener('change', () => { item.look.ctype = ctype.value || null; toFlow(); changedLook(); });
+  flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV, ctype);
   body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
 
   // --- raw channels (effects) ---

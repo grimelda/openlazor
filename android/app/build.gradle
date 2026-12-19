@@ -1,0 +1,40 @@
+// OpenLazor for Android: a Trusted Web Activity. The app opens the live web app in Chrome's engine
+// (full screen), so Web Bluetooth works exactly as on the laptop and updates arrive with the website.
+plugins { id 'com.android.application' }
+
+def siteUrl = 'https://grimelda.github.io/openlazor/'
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+
+android {
+    namespace 'io.github.grimelda.openlazor'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.grimelda.openlazor'
+        minSdk 26
+        targetSdk 35
+        versionCode runNumber
+        versionName "0.1.${runNumber}"
+        manifestPlaceholders = [siteUrl: siteUrl, siteHost: 'grimelda.github.io']
+        resValue 'string', 'siteUrl', siteUrl
+    }
+    signingConfigs {
+        // A fixed key in the repo so every build can update the previous install.
+        // Set the KEYSTORE_* repository secrets to sign with your own private key instead.
+        shared {
+            def ks = System.getenv('KEYSTORE_FILE')
+            storeFile ks ? file(ks) : rootProject.file('openlazor-debug.keystore')
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'android'
+            keyAlias System.getenv('KEY_ALIAS') ?: 'androiddebugkey'
+            keyPassword System.getenv('KEY_PASSWORD') ?: 'android'
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.shared }
+        debug { signingConfig signingConfigs.shared }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
