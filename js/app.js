@@ -5,6 +5,7 @@ import { Player } from './player.js';
 import * as TL from './timeline.js';
 import * as LIB from './library.js';
 import * as ED from './stepedit.js';
+import * as BANKS from './banks.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -29,8 +30,8 @@ function flash(m) { setStatus(m, 'on'); setTimeout(() => refreshStatus(), 2500);
 function refreshStatus() {
   if (laser.connected) setStatus(`Connected: ${laser.info.name}`, 'on');
   else setStatus('Not connected', 'off');
-  $('#btnLaser').disabled = !laser.connected;
-  $('#btnLaser').textContent = laserOn ? 'Laser off' : 'Laser on';
+  $('#mOn').disabled = !laser.connected;
+  $('#mOn').checked = laser.connected && laserOn;
   $('#btnConnect').textContent = laser.connected ? 'Disconnect' : 'Connect laser';
 }
 function download(name, obj) {
@@ -62,7 +63,7 @@ const MASTER_UI = [
 ];
 function syncMasterUI() {
   $('#mFlowWrap').hidden = master.color !== 'flow';
-  $('#mColor').disabled = master.color !== 'flow';
+  $('#mColorMode').value = master.color;
 }
 for (const [sel, key, out, fmt] of MASTER_UI) {
   const el = $(sel);
@@ -70,14 +71,44 @@ for (const [sel, key, out, fmt] of MASTER_UI) {
   if (out) $(out).textContent = fmt(master[key]);
   el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
     master[key] = key === 'color' ? (el.value === 'flow' ? 'flow' : +el.value) : +el.value;
+    // color speed only does something in color flow mode, so moving it switches to flow
+    if ((key === 'colorSpeed' || key === 'flow') && master.color !== 'flow') master.color = 'flow';
     if (out) $(out).textContent = fmt(master[key]);
     localStorage.setItem('ol.master2', JSON.stringify(master));
     syncMasterUI();
+// master bar: always on top, compact while scrolled down
+let compact = false;
+window.addEventListener('scroll', () => {
+  const want = compact ? window.scrollY > 10 : window.scrollY > 90;
+  if (want !== compact) { compact = want; $('#top').classList.toggle('compact', compact); }
+}, { passive: true });
+$('#mMore').addEventListener('click', () => {
+  const open = $('#master').classList.toggle('expanded');
+  $('#mMore').textContent = open ? 'less ▴' : 'more ▾';
+});
+$('#mOn').addEventListener('change', () => guard(async () => {
+  const on = $('#mOn').checked;
+  await laser.laser(on); laserOn = on; refreshStatus();
+}));
     if (key === 'length') { TL.render(); return; }
     resendLook();
   });
 }
 syncMasterUI();
+// master bar: always on top, compact while scrolled down
+let compact = false;
+window.addEventListener('scroll', () => {
+  const want = compact ? window.scrollY > 10 : window.scrollY > 90;
+  if (want !== compact) { compact = want; $('#top').classList.toggle('compact', compact); }
+}, { passive: true });
+$('#mMore').addEventListener('click', () => {
+  const open = $('#master').classList.toggle('expanded');
+  $('#mMore').textContent = open ? 'less ▴' : 'more ▾';
+});
+$('#mOn').addEventListener('change', () => guard(async () => {
+  const on = $('#mOn').checked;
+  await laser.laser(on); laserOn = on; refreshStatus();
+}));
 
 // ---------- sending ----------
 /** Send an item (library entry or timeline step) to the laser with its look. */
@@ -91,8 +122,14 @@ async function playNow(item, force = false) {
   if (player.state === 'playing' && !force) return;
   if (force && player.state === 'playing') player.pause();
   lastSent = item;
+  if (!laser.connected) { LIB.render(); return; }
   await guard(() => sendItem(item));
   LIB.render();
+}
+/** Editor changed the look of the step that is showing: only resend the run parameters. */
+function previewLook(item) {
+  lastSent = item;
+  resendLook();
 }
 let lookTimer = null;
 /** Master or fine-tune changed: resend run parameters for whatever is showing. */
@@ -124,7 +161,10 @@ function log({ dir, msg, bytes }) {
   logEl.scrollTop = logEl.scrollHeight;
 }
 laser.addEventListener('log', (e) => log(e.detail));
-laser.addEventListener('disconnected', () => { laserOn = false; refreshStatus(); player.pause(); });
+laser.addEventListener('disconnected', () => {
+  laserOn = false; refreshStatus(); player.pause();
+  if (!laser.userDisconnect) setTimeout(() => autoReconnect(5), 1000);   // dropped: try to get it back
+});
 
 // ---------- tabs ----------
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
@@ -135,17 +175,40 @@ document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click
 // ---------- connect ----------
 if (!Laser.supported()) { $('#unsupported').hidden = false; $('#btnConnect').disabled = true; }
 $('#btnConnect').addEventListener('click', () => guard(async () => {
+  if (reconnecting) return;
   if (laser.connected) { await laser.disconnect(); refreshStatus(); return; }
   setStatus('Connecting…', 'busy');
   try { await laser.connect(); }
   catch (e) { refreshStatus(); throw e; }
+  await afterConnect();
+}));
+
+/** After any connect: refresh the library list (cheap) so changed libraries drop their cached previews. */
+async function afterConnect() {
   dump.device = { ...laser.info, setModel: laser.setModel };
   refreshStatus();
-  if (!libs?.length || !libs[0].kind) $('#btnReadLibs').click(); else LIB.onConnected();
-}));
-$('#btnLaser').addEventListener('click', () => guard(async () => {
-  await laser.laser(!laserOn); laserOn = !laserOn; refreshStatus();
-}));
+  try {
+    setStatus('Checking libraries…', 'busy');
+    const fresh = await laser.readLibraries();
+    if (fresh?.length) { libs = fresh; dump.libraries = libs; localStorage.setItem('ol.libs', JSON.stringify(libs)); }
+  } catch (e) { log({ dir: 'sys', msg: 'library check: ' + e.message }); }
+  LIB.checkSignatures(libs);
+  renderLibs(); TL.render(); refreshStatus();
+  LIB.onConnected();
+}
+
+let reconnecting = false;
+/** Reconnect to the laser used last time, without the chooser (Chrome remembers allowed devices). */
+async function autoReconnect(tries = 3) {
+  if (reconnecting || laser.connected || !Laser.supported()) return;
+  const dev = await Laser.rememberedDevice().catch(() => null);
+  if (!dev) return;
+  reconnecting = true;
+  setStatus(`Reconnecting to ${dev.name}…`, 'busy');
+  try { await laser.reconnect({ tries }); reconnecting = false; await afterConnect(); }
+  catch (e) { log({ dir: 'sys', msg: 'reconnect: ' + e.message }); setStatus('Laser not found. Press Connect.', 'off'); setTimeout(refreshStatus, 4000); }
+  finally { reconnecting = false; }
+}
 
 // ---------- fine-tune look ----------
 const PARAM_UI = [
@@ -221,6 +284,7 @@ $('#btnReadLibs').addEventListener('click', () => guard(async () => {
   libs = await laser.readLibraries();
   dump.libraries = libs;
   localStorage.setItem('ol.libs', JSON.stringify(libs));
+  LIB.checkSignatures(libs);
   renderLibs(); LIB.onLibrariesChanged(); TL.render(); refreshStatus();
 }));
 $('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); LIB.onLibrariesChanged(); TL.render(); });
@@ -288,25 +352,66 @@ function downloadStep(item) {
     format: 'openlazor-step', version: 1,
     step: { page: item.page, n: item.n, kind: item.kind, name: item.name, seconds: item.seconds, look: item.look || {}, channels: item.channels },
     device: LIB.stepMeta(item.page, item.n),
-    preview: LIB.thumbFor(item.page, item.n),
+    previews: LIB.patternsOf(item).map(([l, i]) => ({ lib: l, idx: i, ...(LIB.cache[`pat:${l}.${i}`] || {}) })),
   });
 }
 
+// ---------- banks ----------
+/** Ask which bank (or a new one), then save a copy of the item there. */
+function chooseBank(title = 'Save to a bank') {
+  return new Promise((resolve) => {
+    const dlg = $('#bankDlg'), sel = $('#bankSel');
+    dlg.querySelector('h2').textContent = title;
+    sel.innerHTML = '';
+    for (const b of BANKS.list()) sel.add(new Option(`${b.name} (${b.items.length})`, b.id));
+    sel.add(new Option('+ New bank…', ''));
+    const cur = localStorage.getItem('ol.lastBank');
+    if (cur && BANKS.get(cur)) sel.value = cur; else sel.value = BANKS.list()[0]?.id || '';
+    const sync = () => { $('#bankNewRow').hidden = sel.value !== ''; };
+    sel.onchange = sync; sync();
+    $('#bankNew').value = '';
+    dlg.onclose = () => {
+      if (dlg.returnValue !== 'ok') return resolve(null);
+      let id = sel.value;
+      if (!id) id = BANKS.create($('#bankNew').value.trim() || 'My effects').id;
+      localStorage.setItem('ol.lastBank', id);
+      resolve(id);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+  });
+}
+async function saveToBank(item) {
+  const id = await chooseBank();
+  if (!id) return null;
+  const copy = BANKS.addItem(id, item);
+  LIB.refreshAll(); LIB.kick();
+  flash(`Saved to bank “${BANKS.get(id).name}”`);
+  return copy;
+}
+function setTileSize(px) {
+  document.documentElement.style.setProperty('--tile', px + 'px');
+  localStorage.setItem('ol.tile', px);
+}
+if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'));
+
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
-  lengthFactor, playNow, addToTimeline, downloadStep,
+  lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),
   updateItem: (item) => TL.updateItem(item),
-  drawThumb: (...a) => LIB.drawThumb(...a), thumbFor: (...a) => LIB.thumbFor(...a), stepMeta: (...a) => LIB.stepMeta(...a),
+  updateBankItem: (item) => { BANKS.updateItem(item); LIB.refreshAll(); },
+  drawItem: (...a) => LIB.drawItem(...a), stepMeta: (...a) => LIB.stepMeta(...a), patternsOf: (...a) => LIB.patternsOf(...a),
   timelines: () => TL.list(), currentTimelineItems: () => TL.currentItems(),
   onTimelineChanged: () => { LIB.render(); LIB.kick(); },
   onPreviews: () => TL.render(),
   get lastSent() { return lastSent; },
 };
+await LIB.loadCache();
 ED.init(shared);
 LIB.init(shared);
 TL.init(shared);
-LIB.render();
 
 refreshStatus();
+autoReconnect();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

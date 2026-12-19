@@ -14,23 +14,23 @@
     <h1>OpenLazor</h1>
     <div id="status" class="status off">Not connected</div>
     <button id="btnConnect" class="primary">Connect laser</button>
-    <button id="btnLaser" disabled>Laser on</button>
   </header>
-  <div id="master" class="master">
-    <b>Master</b>
-    <label>Brightness <input type="range" id="mBright" min="0" max="100"><span class="v" id="mBrightV"></span></label>
-    <label>Size <input type="range" id="mSize" min="10" max="100"><span class="v" id="mSizeV"></span></label>
-    <label>Speed <input type="range" id="mSpeed" min="10" max="300"><span class="v" id="mSpeedV"></span></label>
-    <label title="Multiplies every step's time in a timeline">Length <input type="range" id="mLength" min="0.25" max="4" step="0.25"><span class="v" id="mLengthV"></span></label>
-    <label>Color <select id="mColorMode"></select></label>
-    <label title="Only works in Color flow mode">Color speed <input type="range" id="mColor" min="8" max="63"><span class="v" id="mColorV"></span></label>
-    <label id="mFlowWrap" title="Color flow style">Flow style <input type="range" id="mFlow" min="8" max="63"><span class="v" id="mFlowV"></span></label>
-    <label>Frame rate <input type="range" id="mFps" min="30" max="120"><span class="v" id="mFpsV"></span></label>
-    <label>Scan kpps <input type="range" id="mScan" min="10" max="40"><span class="v" id="mScanV"></span></label>
-  </div>
-
   <div id="unsupported" class="banner" hidden>
     This browser has no Web Bluetooth. Use Chrome or Edge on a laptop (Mac, Windows, Linux) or Chrome on Android.
+  </div>
+  <div id="top" class="top">
+  <div id="master" class="master">
+    <label class="switch" title="Laser output on/off"><input type="checkbox" id="mOn" disabled><i></i><span>Laser</span></label>
+    <label>Brightness <input type="range" id="mBright" min="0" max="100"><span class="v" id="mBrightV"></span></label>
+    <label class="adv">Size <input type="range" id="mSize" min="10" max="100"><span class="v" id="mSizeV"></span></label>
+    <label>Speed <input type="range" id="mSpeed" min="10" max="300"><span class="v" id="mSpeedV"></span></label>
+    <label title="Multiplies every step's time in a timeline">Length <input type="range" id="mLength" min="0.25" max="4" step="0.25"><span class="v" id="mLengthV"></span></label>
+    <label class="adv">Color <select id="mColorMode"></select></label>
+    <label class="adv" title="Moving this switches the color to Color flow">Color speed <input type="range" id="mColor" min="8" max="63"><span class="v" id="mColorV"></span></label>
+    <label class="adv" id="mFlowWrap" title="Color flow style">Flow style <input type="range" id="mFlow" min="8" max="63"><span class="v" id="mFlowV"></span></label>
+    <label class="adv">Frame rate <input type="range" id="mFps" min="30" max="120"><span class="v" id="mFpsV"></span></label>
+    <label class="adv">Scan kpps <input type="range" id="mScan" min="10" max="40"><span class="v" id="mScanV"></span></label>
+    <button id="mMore" class="ghost small" title="Show all master controls">more ▾</button>
   </div>
 
   <nav>
@@ -39,6 +39,7 @@
     <button data-tab="device">Device</button>
     <button data-tab="console">Console</button>
   </nav>
+  </div>
 
   <main>
     <!-- TIMELINE (dashboard) -->
@@ -62,18 +63,10 @@
           <button id="tlNext" title="Next step">⏭</button>
           <div class="now grow"><div id="tlNow">Stopped</div><div class="nowbar"><i id="tlNowBar"></i></div></div>
           <span id="tlTotal" class="hint"></span>
+          <button id="tlMore" title="Options for this timeline">⋯ Options</button>
         </div>
-        <div class="row selbar">
-          <span id="tlSelInfo" class="hint grow"></span>
-          <button id="tlFromHere">▶ Play from here</button>
-          <button id="tlEdit">Edit…</button>
-          <button id="tlSkip">Skip</button>
-          <button id="tlDup">Duplicate</button>
-          <button id="tlDownload">Download</button>
-          <button id="tlRemove" class="danger">Remove</button>
-        </div>
-        <div id="tlGrid" class="presets"></div>
-        <p id="tlEmpty" class="hint">This timeline is empty. Go to <b>Library</b>, select a step and press <b>Add to timeline</b> (or double-click a tile).</p>
+        <div id="tlGrid" class="presets scroll"></div>
+        <p id="tlEmpty" class="hint">This timeline is empty. Go to <b>Library</b> and double-click a tile, or use its <b>⋯</b> menu.</p>
       </div>
     </section>
 
@@ -83,20 +76,12 @@
         <div class="row">
           <h2 class="grow">Library</h2>
           <button id="btnReadLibs2">Read library list from device</button>
-          <button id="btnPreviews" title="Read previews of this library again">Reload previews</button>
+          <button id="libMore" title="Options for this library">⋯ Options</button>
         </div>
         <div id="libChips" class="chips"></div>
-        <div id="libActions" class="row selbar">
-          <span id="libSel" class="hint grow"></span>
-          <button id="libPlay">▶ Play now</button>
-          <button id="libEdit">Edit…</button>
-          <button id="libDownload">Download</button>
-          <button id="libAdd" class="primary">+ Add to timeline</button>
-          <select id="libTl" title="Which timeline"></select>
-          <button id="libAddAll">+ Add all steps</button>
-        </div>
-        <div id="presetGrid" class="presets"></div>
-        <p class="hint">Click a tile to play it (while a timeline is playing, clicks only select). Double-click adds it to the timeline. Previews load in the background and never block your clicks.</p>
+        <p id="libEmpty" class="hint"></p>
+        <div id="presetGrid" class="presets scroll"></div>
+        <p class="hint">Click a tile to play it (while a timeline plays, clicks only select). Double-click adds it to the timeline. Every tile has a ⋯ menu. Previews are read once in the background and kept in this browser.</p>
       </div>
       <details class="card">
         <summary><h2>Fine-tune look</h2></summary>
@@ -156,12 +141,23 @@
       <h2 id="editTitle">Edit step</h2>
       <div id="editBody"></div>
       <div class="row">
-        <button id="editPreview">▶ Preview on laser</button>
+        <label><input type="checkbox" id="editLive" checked> Live on laser</label>
         <button id="editDownload">Download</button>
         <span class="spacer"></span>
         <button id="editCancel">Cancel</button>
+        <button id="editAsNew" title="Save a copy into one of your banks">Save as new step…</button>
+        <button id="editAdd">+ Timeline</button>
         <button id="editSave" class="primary">Save</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="bankDlg">
+    <form method="dialog">
+      <h2>Save to a bank</h2>
+      <div class="row"><label>Bank <select id="bankSel"></select></label></div>
+      <div class="row" id="bankNewRow"><label class="grow">New bank name <input id="bankNew" placeholder="My effects"></label></div>
+      <div class="row"><span class="spacer"></span><button value="cancel">Cancel</button><button id="bankOk" value="ok" class="primary">Save</button></div>
     </form>
   </dialog>
 

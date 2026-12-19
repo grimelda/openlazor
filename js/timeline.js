@@ -1,5 +1,6 @@
 // Timeline dashboard: timelines are ordered steps (library items) with their own time and look.
 // Saved in localStorage; import/export as JSON.
+import { showMenu } from './menu.js';
 
 const $ = (s) => document.querySelector(s);
 const KEY = 'ol.timelines2';
@@ -70,44 +71,49 @@ export function render() {
     if (it.skip) d.classList.add('skipped');
     if (it.id === selectedId) d.classList.add('selected');
     if (playing === it) d.classList.add('playing');
-    const c = document.createElement('canvas'); ctx.drawThumb(c, ctx.thumbFor(it.page, it.n)); d.appendChild(c);
+    const c = document.createElement('canvas'); ctx.drawItem(c, it); d.appendChild(c);
     const num = document.createElement('span'); num.className = 'pos'; num.textContent = pos + 1; d.appendChild(num);
-    if (Object.values(it.look || {}).some((v) => v != null)) {
+    if (Object.values(it.look || {}).some((v) => v != null) || it.channels) {
       const b = document.createElement('span'); b.className = 'badge edit'; b.textContent = 'edited'; d.appendChild(b);
     }
-    const l = document.createElement('div'); l.className = 'lbl'; l.textContent = it.name; d.appendChild(l);
+    const l = document.createElement('div'); l.className = 'lbl'; l.textContent = it.name + (it.parts > 1 ? ` · ${it.parts} parts` : ''); d.appendChild(l);
 
     const row = document.createElement('div'); row.className = 'dur';
     const r = Object.assign(document.createElement('input'), { type: 'range', min: 0.5, max: 60, step: 0.5, value: it.seconds });
     const v = document.createElement('span'); v.textContent = fmt(it.seconds * lf);
-    for (const ev of ['click', 'mousedown', 'pointerdown']) r.addEventListener(ev, (e) => e.stopPropagation());
-    r.draggable = false;
-    r.addEventListener('dragstart', (e) => { e.preventDefault(); e.stopPropagation(); });
+    for (const ev of ['click', 'dblclick', 'mousedown', 'pointerdown']) r.addEventListener(ev, (e) => e.stopPropagation());
     r.addEventListener('input', () => { it.seconds = +r.value; v.textContent = fmt(it.seconds * ctx.lengthFactor()); save(); renderTotals(); });
     row.append(r, v); d.appendChild(row);
 
     const prog = document.createElement('div'); prog.className = 'prog'; prog.innerHTML = '<i></i><b></b>'; d.appendChild(prog);
 
-    d.draggable = true;
-    d.addEventListener('dragstart', (e) => { dragFrom = pos; d.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.id); });
-    d.addEventListener('dragend', () => d.classList.remove('dragging'));
-    d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('dropover'); });
+    // only the grip is draggable, so sliders work normally
+    const grip = Object.assign(document.createElement('span'), { className: 'grip', textContent: '⠿', title: 'Drag to reorder', draggable: true });
+    grip.addEventListener('click', (e) => e.stopPropagation());
+    grip.addEventListener('dragstart', (e) => { dragFrom = pos; d.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.id); e.dataTransfer.setDragImage(d, 20, 20); });
+    grip.addEventListener('dragend', () => d.classList.remove('dragging'));
+    d.appendChild(grip);
+    d.addEventListener('dragover', (e) => { if (dragFrom == null) return; e.preventDefault(); d.classList.add('dropover'); });
     d.addEventListener('dragleave', () => d.classList.remove('dropover'));
     d.addEventListener('drop', (e) => {
-      e.preventDefault();
+      e.preventDefault(); d.classList.remove('dropover');
       if (dragFrom == null || dragFrom === pos) return;
       const [moved] = current.items.splice(dragFrom, 1);
       current.items.splice(pos, 0, moved);
       dragFrom = null; save(); render();
     });
+
+    const more = Object.assign(document.createElement('button'), { className: 'more', textContent: '⋯', title: 'Step options' });
+    more.addEventListener('click', (e) => { e.stopPropagation(); selectedId = it.id; markSelected(); stepMenu(more, it); });
+    d.appendChild(more);
+
     d.addEventListener('click', () => {
-      selectedId = it.id; render();
+      selectedId = it.id; markSelected();
       if (ctx.player.state !== 'playing') ctx.playNow(it);
     });
     d.addEventListener('dblclick', () => ctx.openEditor(it, 'timeline'));
     grid.appendChild(d);
   });
-  renderSelection();
   renderTotals();
   tick();
 }
@@ -119,12 +125,55 @@ function renderTotals() {
 }
 
 function selectedItem() { return current.items.find((i) => i.id === selectedId) || null; }
+function markSelected() {
+  document.querySelectorAll('#tlGrid .preset').forEach((el) => el.classList.toggle('selected', el.dataset.id === selectedId));
+}
 
-function renderSelection() {
-  const it = selectedItem();
-  $('#tlSelInfo').textContent = it ? `Selected: ${it.name}` : 'Click a step to select it, drag to reorder.';
-  for (const id of ['#tlEdit', '#tlSkip', '#tlDup', '#tlRemove', '#tlDownload', '#tlFromHere']) $(id).disabled = !it;
-  $('#tlSkip').textContent = it?.skip ? 'Include' : 'Skip';
+function playFrom(it) {
+  const idx = current.items.filter((i) => !i.skip).indexOf(it);
+  if (idx < 0) return;
+  if (ctx.player.timeline !== current || !ctx.player.active) ctx.player.play(current, idx); else ctx.player.jump(it);
+}
+
+function stepMenu(anchor, it) {
+  const i = current.items.indexOf(it);
+  const move = (to) => { current.items.splice(i, 1); current.items.splice(to, 0, it); save(); render(); };
+  showMenu(anchor, [
+    { label: '▶ Play from here', disabled: it.skip, action: () => playFrom(it) },
+    { label: 'Preview now', action: () => ctx.playNow(it, true) },
+    { label: 'Edit…', action: () => ctx.openEditor(it, 'timeline') },
+    '-',
+    { label: it.skip ? 'Include in playback' : 'Skip in playback', action: () => { it.skip = !it.skip; save(); render(); } },
+    { label: 'Duplicate', action: () => { const c = JSON.parse(JSON.stringify(it)); c.id = crypto.randomUUID(); current.items.splice(i + 1, 0, c); save(); render(); } },
+    { label: 'Move to start', disabled: i === 0, action: () => move(0) },
+    { label: 'Move to end', disabled: i === current.items.length - 1, action: () => move(current.items.length - 1) },
+    { label: 'Set time…', action: () => { const v = parseFloat(prompt('Seconds for this step', it.seconds)); if (v > 0) { it.seconds = v; save(); render(); } } },
+    '-',
+    ...timelines.filter((t) => t !== current).map((t) => ({ label: `Copy to “${t.name}”`, action: () => addItems([{ ...JSON.parse(JSON.stringify(it)), id: crypto.randomUUID() }], t.id) })),
+    { label: 'Save to a bank…', action: () => ctx.saveToBank(it) },
+    { label: 'Download step file', action: () => ctx.downloadStep(it) },
+    '-',
+    { label: 'Remove', danger: true, action: () => { current.items.splice(i, 1); if (selectedId === it.id) selectedId = null; save(); render(); } },
+  ]);
+}
+
+function fieldMenu(anchor) {
+  const items = current.items;
+  const shuffle = () => { for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; } };
+  showMenu(anchor, [
+    { label: 'Set all times…', action: () => { const v = parseFloat(prompt('Seconds for every step', '8')); if (v > 0) { items.forEach((i) => { i.seconds = v; }); save(); render(); } } },
+    { label: 'Scale all times…', action: () => { const v = parseFloat(prompt('Multiply every step time by', '1.5')); if (v > 0) { items.forEach((i) => { i.seconds = Math.max(0.5, Math.round(i.seconds * v * 10) / 10); }); save(); render(); } } },
+    { label: 'Shuffle order', action: () => { shuffle(); save(); render(); } },
+    { label: 'Reverse order', action: () => { items.reverse(); save(); render(); } },
+    { label: 'Include all skipped steps', action: () => { items.forEach((i) => { i.skip = false; }); save(); render(); } },
+    { label: 'Remove skipped steps', action: () => { current.items = items.filter((i) => !i.skip); save(); render(); } },
+    { label: 'Clear all edits (use master)', action: () => { items.forEach((i) => { i.look = {}; delete i.channels; }); save(); render(); } },
+    '-', { header: 'Tile size' },
+    ...[['Small', 88], ['Medium', 120], ['Large', 170]].map(([n, px]) => ({ label: n, action: () => ctx.setTileSize(px) })),
+    '-',
+    { label: 'Duplicate timeline', action: () => { const t = JSON.parse(JSON.stringify(current)); t.id = crypto.randomUUID(); t.name += ' copy'; t.items.forEach((i) => { i.id = crypto.randomUUID(); }); timelines.push(t); current = t; save(); render(); } },
+    { label: 'Empty this timeline', danger: true, action: () => { if (confirm('Remove all steps?')) { current.items = []; save(); render(); } } },
+  ]);
 }
 
 /** Update the now-playing line, the progress on the playing tile and the tab icon. */
@@ -172,42 +221,10 @@ export function init(c) {
     if (ctx.player.active && ctx.player.timeline !== current) ctx.player.play(current);
     else ctx.player.toggle(current);
   });
+  $('#tlMore').addEventListener('click', (e) => { e.stopPropagation(); fieldMenu(e.currentTarget); });
   $('#tlStop').addEventListener('click', () => ctx.player.stop());
   $('#tlNext').addEventListener('click', () => ctx.player.next());
   $('#tlPrev').addEventListener('click', () => ctx.player.prev());
-  $('#tlFromHere').addEventListener('click', () => { const it = selectedItem(); if (!it) return; if (ctx.player.timeline !== current) ctx.player.play(current, current.items.filter((i) => !i.skip).indexOf(it)); else ctx.player.jump(it); });
-  $('#tlEdit').addEventListener('click', () => { const it = selectedItem(); if (it) ctx.openEditor(it, 'timeline'); });
-  $('#tlSkip').addEventListener('click', () => { const it = selectedItem(); if (!it) return; it.skip = !it.skip; save(); render(); });
-  $('#tlDup').addEventListener('click', () => {
-    const it = selectedItem(); if (!it) return;
-    const copy = JSON.parse(JSON.stringify(it)); copy.id = crypto.randomUUID();
-    current.items.splice(current.items.indexOf(it) + 1, 0, copy); selectedId = copy.id; save(); render();
-  });
-  $('#tlRemove').addEventListener('click', () => {
-    const it = selectedItem(); if (!it) return;
-    current.items.splice(current.items.indexOf(it), 1); selectedId = null; save(); render();
-  });
-  $('#tlDownload').addEventListener('click', () => { const it = selectedItem(); if (it) ctx.downloadStep(it); });
-  $('#tlExport').addEventListener('click', () => ctx.download(`${current.name.replace(/\W+/g, '_')}.openlazor.json`, { format: 'openlazor-timeline', version: 2, timeline: current }));
-  $('#tlImport').addEventListener('click', () => $('#tlFile').click());
-  $('#tlFile').addEventListener('change', async (e) => {
-    for (const f of e.target.files) {
-      try {
-        const j = JSON.parse(await f.text());
-        if (j.format === 'openlazor-step') {
-          addItems([{ ...j.step, id: crypto.randomUUID() }]);
-          continue;
-        }
-        const t = j.timeline || j;
-        const items = t.items || (t.chapters || []).map((c) => ({ page: c.page, n: c.file, name: c.name, seconds: c.seconds, look: {} }));
-        if (!Array.isArray(items)) throw new Error('no steps in file');
-        const tl = { id: crypto.randomUUID(), name: t.name || f.name, loop: t.loop !== false, items: items.map((i) => ({ look: {}, ...i, id: crypto.randomUUID() })) };
-        timelines.push(tl); current = tl;
-      } catch (err) { alert(`Could not import ${f.name}: ${err.message}`); }
-    }
-    save(); render(); ctx.onTimelineChanged();
-    e.target.value = '';
-  });
   ctx.player.addEventListener('change', () => { render(); });
   ctx.player.addEventListener('tick', tick);
   render();

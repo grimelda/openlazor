@@ -57,37 +57,74 @@ export class Laser extends EventTarget {
 
   static supported() { return !!navigator.bluetooth; }
 
-  /** Opens the browser chooser (first time) or reuses a remembered device. */
-  async connect({ remembered = false } = {}) {
-    let dev = null;
-    if (remembered && navigator.bluetooth.getDevices) {
-      const devs = await navigator.bluetooth.getDevices();
-      dev = devs.find((d) => d.name?.startsWith(P.NAME_PREFIX)) || null;
+  /** Opens the browser chooser. */
+  async connect() {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: P.NAME_PREFIX }],
+      optionalServices: [P.SERVICE_UUID],
+    });
+    return this._open(dev);
+  }
+
+  /** Previously allowed laser, without the chooser (needs Chrome's persistent Bluetooth permissions). */
+  static async rememberedDevice() {
+    if (!navigator.bluetooth?.getDevices) return null;
+    const devs = await navigator.bluetooth.getDevices();
+    const last = localStorage.getItem('ol.lastDevice');
+    return devs.find((d) => d.id === last) || devs.find((d) => d.name?.startsWith(P.NAME_PREFIX)) || null;
+  }
+
+  /** Try to reconnect to the remembered laser; waits for its advertisement if it is not in range yet. */
+  async reconnect({ tries = 3 } = {}) {
+    const dev = await Laser.rememberedDevice();
+    if (!dev) return null;
+    for (let i = 0; i < tries; i++) {
+      try { return await this._open(dev); }
+      catch (e) {
+        this.log('sys', `reconnect attempt ${i + 1} failed: ${e.message}`);
+        if (dev.watchAdvertisements) {
+          // wait (max 8 s) until the laser is seen, then try again
+          await new Promise((res) => {
+            const ac = new AbortController();
+            const done = () => { ac.abort(); res(); };
+            dev.addEventListener('advertisementreceived', done, { once: true });
+            dev.watchAdvertisements({ signal: ac.signal }).catch(done);
+            setTimeout(done, 8000);
+          });
+        } else await sleep(1500);
+      }
     }
-    if (!dev) {
-      dev = await navigator.bluetooth.requestDevice({
-        filters: [{ namePrefix: P.NAME_PREFIX }],
-        optionalServices: [P.SERVICE_UUID],
+    throw new Error('laser not reachable');
+  }
+
+  async _open(dev) {
+    this.device = dev;
+    this.userDisconnect = false;
+    if (!dev._olListener) {
+      dev._olListener = true;
+      dev.addEventListener('gattserverdisconnected', () => {
+        this.info = null;
+        this.log('sys', 'disconnected');
+        this.dispatchEvent(new Event('disconnected'));
       });
     }
-    this.device = dev;
-    dev.addEventListener('gattserverdisconnected', () => {
-      this.info = null;
-      this.log('sys', 'disconnected');
-      this.dispatchEvent(new Event('disconnected'));
-    });
     this.log('sys', `connecting to ${dev.name}`);
-    const server = await dev.gatt.connect();
+    const server = await Promise.race([dev.gatt.connect(), sleep(10000).then(() => { throw new Error('connect timeout'); })]);
     const svc = await server.getPrimaryService(P.SERVICE_UUID);
     this.char = await svc.getCharacteristic(P.CHAR_UUID);
-    this.char.addEventListener('characteristicvaluechanged', (e) => this._onNotify(e));
+    if (!this.char._olListener) {
+      this.char._olListener = true;
+      this.char.addEventListener('characteristicvaluechanged', (e) => this._onNotify(e));
+    }
     await this.char.startNotifications();
     await this.handshake();
+    localStorage.setItem('ol.lastDevice', dev.id);
     this.dispatchEvent(new Event('connected'));
     return this.info;
   }
 
   async disconnect() {
+    this.userDisconnect = true;
     try { this.device?.gatt?.disconnect(); } catch {}
   }
 
