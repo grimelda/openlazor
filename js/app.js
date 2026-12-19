@@ -456,7 +456,7 @@ function addToTimeline(items, tlId) {
 function downloadStep(item) {
   download(`${item.name.replace(/\W+/g, '_')}.step.openlazor.json`, {
     format: 'openlazor-step', version: 1,
-    step: { page: item.page, n: item.n, kind: item.kind, name: item.name, seconds: item.seconds, look: item.look || {}, channels: item.channels },
+    step: { page: item.page, n: item.n, kind: item.kind, parts: item.parts, name: item.name, factor: item.factor, look: item.look || {}, channels: item.channels },
     device: LIB.stepMeta(item.page, item.n),
     previews: LIB.patternsOf(item).map(([l, i]) => ({ lib: l, idx: i, ...(LIB.cache[`pt:${l}.${i}`] || {}) })),
   });
@@ -503,6 +503,7 @@ if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'
 
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
+  importBank: (bank) => { const b = BANKS.create(bank.name || 'Imported'); for (const it of bank.items || []) BANKS.addItem(b.id, it); LIB.refreshAll(); },
   lastPlayAt: () => lastPlayAt, resendLook: () => resendLook(),
   lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),

@@ -214,3 +214,9 @@ input[type=range].vert { writing-mode:vertical-lr; direction:rtl; width:22px; he
 .fpop .c { color:#39d0a0; } .fpop .h { color:#f0883e; }
 .top.compact .soundrow .sens, .top.compact #sState { display:none; }
 button.badge.edit { border:none; cursor:pointer; } button.badge.edit:hover { background:#6b5320; color:#fff; }
+
+.chgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:3px; margin:6px 0; max-height:220px; overflow:auto; }
+.chgrid label { flex-direction:column; gap:0; align-items:stretch; font-size:10px; }
+.chgrid input { width:100%; padding:2px 4px; font-size:12px; }
+.chgrid label.known input { border-color:#39d0a0; }
+.chgrid label.used input { border-color:#f0883e; }

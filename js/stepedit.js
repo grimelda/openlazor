@@ -111,19 +111,31 @@ export function open(original, context) {
   flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV, ctype);
   body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
 
-  // --- raw channels (effects) ---
-  if (meta) {
-    const ta = el('input', { value: (item.channels || meta.channels).join(' '), className: 'grow' });
-    ta.addEventListener('change', () => {
-      const vals = ta.value.trim().split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n));
-      item.channels = vals;
-      changedChannels();
+  // --- raw channels (effects): one box per channel, changes play live ---
+  const base = item.channels?.length ? item.channels : meta?.channels;
+  if (base) {
+    const NAMES = {
+      0: 'A library', 1: 'A pattern', 3: 'A size', 4: 'A move X', 5: 'A move Y', 6: 'A color', 9: 'A rotate',
+      16: 'A wave X', 17: 'A wave Y', 18: 'B library', 19: 'B pattern', 21: 'B size', 22: 'B move X', 23: 'B move Y',
+      24: 'B color', 27: 'B rotate', 34: 'B wave X', 35: 'B wave Y', 36: 'B mode (255 = A along B)',
+      39: 'copies (÷16)', 40: 'copy effect', 42: 'copy step', 43: 'A color speed', 44: 'B color speed',
+    };
+    const vals = base.slice();
+    const grid = el('div', { className: 'chgrid' });
+    vals.forEach((v, i) => {
+      const inp = el('input', { type: 'number', min: 0, max: 255, value: v, title: `Channel ${i}${NAMES[i] ? ': ' + NAMES[i] : ' (unknown)'}` });
+      inp.addEventListener('change', () => { vals[i] = Math.max(0, Math.min(255, +inp.value || 0)); item.channels = vals.slice(); changedChannels(); });
+      grid.appendChild(el('label', { className: NAMES[i] ? 'known' : v ? 'used' : '' }, el('small', { textContent: i }), inp));
     });
-    const resetCh = el('button', { textContent: '↺', title: 'Back to the values on the laser', className: 'ghost small' });
-    resetCh.addEventListener('click', stop(() => { delete item.channels; ta.value = meta.channels.join(' '); changedChannels(); }));
+    const resetCh = el('button', { textContent: '↺ laser values', className: 'ghost small' });
+    resetCh.addEventListener('click', stop(() => {
+      delete item.channels;
+      (meta?.channels || base).forEach((v, i) => { vals[i] = v; grid.children[i].querySelector('input').value = v; });
+      changedChannels();
+    }));
     body.append(
-      el('div', { className: 'hint', textContent: 'Raw values of the first part (experimental). The first two pick the pattern; the rest set motion and color. Edit and press Enter to try.' }),
-      el('div', { className: 'edrow' }, ta, resetCh),
+      el('div', { className: 'hint', textContent: 'Raw channel values of the first part (experimental). Hover a box for what it does (if known); boxes in color are known, outlined ones are used but unknown. Changes play live.' }),
+      grid, el('div', { className: 'edrow' }, resetCh),
     );
   }
 

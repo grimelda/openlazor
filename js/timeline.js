@@ -150,6 +150,25 @@ function renderTotals() {
 function revert(it) { it.look = {}; delete it.channels; save(); render(); if (ctx.player.item === it) ctx.resendLook(); }
 const isEdited = (it) => Object.values(it.look || {}).some((v) => v != null) || !!it.channels;
 
+const freshItem = (st) => ({ id: crypto.randomUUID(), page: st.page, n: st.n, kind: st.kind || 'effect', parts: st.parts || 1, name: st.name || `Step ${st.n}`,
+  seconds: st.seconds || 8, factor: st.factor ?? 1, look: st.look || {}, ...(st.channels ? { channels: st.channels } : {}) });
+/** Import an openlazor file: a timeline (added as a new timeline), a step (added here) or a bank. */
+function importData(d) {
+  if (d.format === 'openlazor-timeline' && d.timeline) {
+    const t = { ...d.timeline, id: crypto.randomUUID(), items: (d.timeline.items || []).map((it) => ({ ...it, id: crypto.randomUUID() })) };
+    delete t.settings?._ok;
+    TLS.ensure(t); timelines.push(t); current = t; localStorage.setItem('ol.tl', t.id);
+    return [`timeline “${t.name}”`];
+  }
+  if (d.format === 'openlazor-step' && d.step) {
+    const st = { ...d.step, channels: d.step.channels || d.device?.channels };
+    current.items.push(freshItem(st));
+    return [`step “${st.name}”`];
+  }
+  if (d.format === 'openlazor-bank' && d.bank) { ctx.importBank(d.bank); return [`bank “${d.bank.name}”`]; }
+  throw new Error('not an OpenLazor file');
+}
+
 function selectedItem() { return current.items.find((i) => i.id === selectedId) || null; }
 function markSelected() {
   document.querySelectorAll('#tlGrid .preset').forEach((el) => el.classList.toggle('selected', el.dataset.id === selectedId));
@@ -251,6 +270,19 @@ export function init(c) {
   });
   $('#tlMore').addEventListener('click', (e) => { e.stopPropagation(); fieldMenu(e.currentTarget); });
   $('#tlStop').addEventListener('click', () => ctx.player.stop());
+  // export / import: timelines, single steps, banks
+  $('#tlExport').addEventListener('click', () => ctx.download(`${current.name.replace(/\W+/g, '_')}.timeline.openlazor.json`, { format: 'openlazor-timeline', version: 1, timeline: current }));
+  $('#tlImport').addEventListener('click', () => $('#tlFile').click());
+  $('#tlFile').addEventListener('change', async (e) => {
+    const added = [];
+    for (const f of e.target.files) {
+      try { added.push(...importData(JSON.parse(await f.text()))); }
+      catch (err) { ctx.setStatus(`Could not import ${f.name}: ${err.message}`, 'busy'); }
+    }
+    e.target.value = '';
+    save(); panelFor = null; render(); ctx.onTimelineChanged();
+    if (added.length) ctx.setStatus(`Imported ${added.join(', ')}`, 'on');
+  });
   $('#tlNext').addEventListener('click', () => ctx.player.next());
   $('#tlPrev').addEventListener('click', () => ctx.player.prev());
   ctx.player.addEventListener('change', () => { render(); });
