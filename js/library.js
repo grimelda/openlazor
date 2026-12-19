@@ -4,6 +4,8 @@
 import * as store from './store.js';
 import * as BANKS from './banks.js';
 import { showMenu } from './menu.js';
+import * as R from './render.js';
+import { colorMask } from './colors.js';
 
 const $ = (s) => document.querySelector(s);
 let ctx;
@@ -11,7 +13,7 @@ let current = localStorage.getItem('ol.lib') || 'p255';   // 'p<page>' or a bank
 let selectedKey = null;
 let bgToken = 0;
 
-export const cache = {};   // 'pat:lib.idx' -> thumb, 'eff:page' -> {step: meta}, 'sig:page' -> signature
+export const cache = {};   // 'pt:lib.idx' -> thumb, 'eff:page' -> {step: meta}, 'sig:page' -> signature
 
 function setCache(k, v) { cache[k] = v; store.put(k, v).catch(() => {}); }
 function dropCache(k) { delete cache[k]; store.del(k).catch(() => {}); }
@@ -19,8 +21,10 @@ function dropCache(k) { delete cache[k]; store.del(k).catch(() => {}); }
 export async function loadCache() {
   try {
     Object.assign(cache, await store.loadAll());
+    // previews before v4 lost the segment-start flags: drop them so they are read again
+    for (const k of Object.keys(cache)) if (k.startsWith('pat:')) dropCache(k);
     const old = localStorage.getItem('ol.cache3');           // migrate from localStorage
-    if (old) { for (const [k, v] of Object.entries(JSON.parse(old))) if (!(k in cache)) setCache(k, v); localStorage.removeItem('ol.cache3'); }
+    if (old) { for (const [k, v] of Object.entries(JSON.parse(old))) if (!(k in cache) && !k.startsWith('pat:')) setCache(k, v); localStorage.removeItem('ol.cache3'); }
   } catch (e) { console.warn('cache unavailable', e); }
 }
 
@@ -30,7 +34,7 @@ export function checkSignatures(libs) {
     const sig = [l.count, l.size, l.stepTotal, l.fileTotal, l.fileNameKeyId, l.flags].join(':');
     const k = `sig:${l.pageNumber}`;
     if (cache[k] && cache[k] !== sig) {
-      for (const key of Object.keys(cache)) if (key === `eff:${l.pageNumber}` || key.startsWith(`pat:${l.pageNumber}.`)) dropCache(key);
+      for (const key of Object.keys(cache)) if (key === `eff:${l.pageNumber}` || key.startsWith(`pt:${l.pageNumber}.`)) dropCache(key);
     }
     if (cache[k] !== sig) setCache(k, sig);
   }
@@ -59,18 +63,20 @@ export function effectPresets(page) {
   return out;
 }
 
-/** The patterns an item shows (one for a pattern, one per part for an effect preset). */
-export function patternsOf(item) {
-  if (item.kind === 'effect') {
-    const parts = item.parts || 1;
-    const out = [];
-    for (let s = item.n; s < item.n + parts; s++) {
-      const m = stepMeta(item.page, s);
-      if (m) out.push([m.lib, m.idx]);
-    }
-    if (item.channels && out.length) out[0] = [item.channels[0], item.channels[1]];
-    return out;
+/** Raw channel values of each part of an item (effects only). */
+function partChannels(item) {
+  const out = [];
+  for (let s = item.n; s < item.n + (item.parts || 1); s++) {
+    const m = stepMeta(item.page, s);
+    const ch = s === item.n && item.channels?.length ? item.channels : (m?.channels || (m ? [m.lib, m.idx] : null));
+    if (ch) out.push(ch);
   }
+  return out;
+}
+
+/** The patterns an item needs (one for a pattern, up to two per part for an effect preset). */
+export function patternsOf(item) {
+  if (item.kind === 'effect') return partChannels(item).flatMap((ch) => R.stepPatterns(ch));
   return [[item.page, item.n]];
 }
 
@@ -89,21 +95,21 @@ export function makeItem(page, n, extra = {}) {
 }
 
 // ---------- drawing ----------
-function drawPattern(g, t, x0, y0, W) {
-  g.fillStyle = '#000'; g.fillRect(x0, y0, W, W);
-  if (!t?.pts?.length) return false;
-  const s = W / 256;
-  g.lineWidth = Math.max(1, W / 90);
-  let prev = null;
-  for (const [x, y, r, gg, bb, blank] of t.pts) {
-    if (prev && !blank) {
-      const col = `rgb(${r},${gg},${bb})`;
-      g.strokeStyle = col; g.shadowColor = col;
-      g.beginPath(); g.moveTo(x0 + prev[0] * s, y0 + W - prev[1] * s); g.lineTo(x0 + x * s, y0 + W - y * s); g.stroke();
-    }
-    prev = [x, y];
+const pts = (l, i) => { const t = cache[`pt:${l}.${i}`]; return t ? R.toPoints(t.pts) : null; };
+
+/** Point lists to draw for an item: one per part. null = not read yet. */
+function framesOf(item) {
+  if (item.kind === 'effect') {
+    return partChannels(item).map((ch) => {
+      const need = R.stepPatterns(ch);
+      const got = need.map(([l, i]) => pts(l, i));
+      if (got.some((p) => !p)) return null;
+      const a = ch[1] > 0 ? got[0] : null, b = ch[19] > 0 ? got[got.length - 1] : null;
+      return R.composeStep(ch, a, b);
+    });
   }
-  return true;
+  const p = pts(item.page, item.n);
+  return [p ? R.centered(p) : null];
 }
 
 /** Draw an item: effect presets with several parts show each part in a small grid. */
@@ -112,24 +118,23 @@ export function drawItem(canvas, item, size = 112) {
   const W = canvas.width = canvas.height = size;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
   g.shadowBlur = 3;
-  const pats = patternsOf(item).map(([l, i]) => cache[`pat:${l}.${i}`]);
-  if (!pats.length || pats.every((p) => !p)) {
+  const frames = framesOf(item);
+  if (!frames.length || frames.every((f) => !f)) {
     g.fillStyle = '#30363d'; g.font = '12px system-ui'; g.textAlign = 'center';
-    g.fillText(pats.length ? '…' : 'loading', W / 2, W / 2 + 4); return;
+    g.fillText(frames.length ? '…' : 'loading', W / 2, W / 2 + 4); return;
   }
-  const n = Math.min(pats.length, 9);
+  const mask = colorMask(item.look?.color ?? ctx.masterColor?.());
+  const n = Math.min(frames.length, 9);
   const cols = n === 1 ? 1 : n <= 4 ? 2 : 3;
   const cell = W / cols;
-  for (let k = 0; k < n; k++) drawPattern(g, pats[k], (k % cols) * cell, Math.floor(k / cols) * cell, cell - (cols > 1 ? 2 : 0));
-  if (pats.length > 9) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(`+${pats.length - 9}`, W - 22, W - 6); }
+  for (let k = 0; k < n; k++) R.drawPoints(g, R.tint(frames[k] || [], mask), (k % cols) * cell, Math.floor(k / cols) * cell, cell - (cols > 1 ? 2 : 0));
+  if (frames.length > 9) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(`+${frames.length - 9}`, W - 22, W - 6); }
 }
 
 function toThumb(pat) {
-  const step = Math.max(1, Math.ceil(pat.points.length / 700));
-  return {
-    frames: pat.frameTotal, points: pat.pointTotal,
-    pts: pat.points.filter((_, i) => i % step === 0).map((p) => [p.x, p.y, ...p.rgb, p.blank ? 1 : 0]),
-  };
+  // keep every point (moves matter); state 1 = move without drawing (blank or segment start)
+  const rows = pat.points.map((p) => [p.x, p.y, ...p.rgb, p.blank || p.start ? 1 : 0]);
+  return { frames: pat.frameTotal, points: pat.pointTotal, pts: rows.length > 6000 ? rows.slice(0, 6000) : rows };
 }
 
 // ---------- rendering ----------
@@ -201,15 +206,20 @@ export function render() {
     if (it.bank) lbl.textContent = it.name;
     d.appendChild(lbl);
     const more = Object.assign(document.createElement('button'), { className: 'more', textContent: '⋯', title: 'Options' });
-    more.addEventListener('click', (e) => { e.stopPropagation(); selectedKey = key; render(); tileMenu(more, it); });
+    more.addEventListener('click', (e) => { e.stopPropagation(); selectedKey = key; markSelected(); tileMenu(more, it); });
     d.appendChild(more);
+    d.dataset.key = key;
     d.addEventListener('click', () => {
-      selectedKey = key; render();
+      selectedKey = key; markSelected();
       if (ctx.player.state !== 'playing') ctx.playNow(it);   // while a timeline plays, clicks only select
     });
     d.addEventListener('dblclick', () => ctx.addToTimeline([fresh(it)]));
     grid.appendChild(d);
   }
+}
+
+function markSelected() {
+  document.querySelectorAll('#presetGrid .preset').forEach((el) => el.classList.toggle('selected', el.dataset.key === selectedKey));
 }
 
 const fresh = (it) => ({ ...JSON.parse(JSON.stringify(it)), id: crypto.randomUUID(), bank: undefined });
@@ -250,7 +260,7 @@ function fieldMenu(anchor) {
 }
 
 function reloadPreviews(page) {
-  for (const k of Object.keys(cache)) if (k.startsWith(`pat:${page}.`) || k === `eff:${page}`) dropCache(k);
+  for (const k of Object.keys(cache)) if (k.startsWith(`pt:${page}.`) || k === `eff:${page}`) dropCache(k);
   render(); startBackground();
 }
 
@@ -265,7 +275,7 @@ async function ensureEffect(page) {
 }
 
 async function ensurePattern(lib, idx) {
-  const k = `pat:${lib}.${idx}`;
+  const k = `pt:${lib}.${idx}`;
   if (cache[k]) return false;
   const pat = await ctx.laser.readPattern(lib, idx, ctx.PALETTE);
   setCache(k, pat ? toThumb(pat) : { pts: [] });
@@ -291,7 +301,7 @@ async function startBackground() {
     const want = [];
     for (const it of ctx.currentTimelineItems()) want.push(...patternsOf(it));
     for (const it of currentItems()) want.push(...patternsOf(it));
-    const todo = [...new Map(want.map(([l, i]) => [`${l}.${i}`, [l, i]])).values()].filter(([l, i]) => !cache[`pat:${l}.${i}`]);
+    const todo = [...new Map(want.map(([l, i]) => [`${l}.${i}`, [l, i]])).values()].filter(([l, i]) => !cache[`pt:${l}.${i}`]);
     for (let k = 0; k < todo.length && alive(); k++) {
       ctx.setStatus(`Previews ${k + 1}/${todo.length} (background)`, 'busy');
       if (await ensurePattern(...todo[k])) refresh();

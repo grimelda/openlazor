@@ -1,5 +1,6 @@
 // Web Bluetooth device wrapper: connect, handshake, encrypted request/response.
 import * as P from './protocol.js';
+import { colorSpec } from './colors.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
@@ -18,16 +19,18 @@ export function finalParams(base, look = {}, m = {}) {
   p.autoSpeed = clamp((p.autoSpeed ?? 50) * (look.speed ?? 100) / 100 * (m.speed ?? 100) / 100, 0, 100);
   if (look.rotateZ != null) p.rotateZ = look.rotateZ;
   const color = look.color ?? m.color ?? 0;
-  if (color === 'flow') {
+  const spec = colorSpec(color);
+  if (spec.mode === 'flow') {
     p.colorMode = clamp(look.flow ?? m.flow ?? 8, 8, 63);
     p.colorSpeed = clamp(look.colorSpeed ?? m.colorSpeed ?? 8, 8, 63);
   } else {
-    p.colorMode = +color || 0;
+    p.colorMode = spec.mode;
     p.colorSpeed = clamp(m.colorSpeed ?? 8, 8, 63);
   }
-  p._colorFunc = color === 'flow' ? null : (+color || 11); // device setting: 11 = original colors
-  if (m.fps) p.frameRate = clamp(m.fps, 30, 120);
-  if (m.scan) p.scannerRate = clamp(m.scan, 10, 40);
+  p._colorFunc = spec.func; // device setting: 11 = original colors, 8-12 = color mixes
+  if (spec.func != null) p.runColorMode = spec.func;
+  p.frameRate = clamp(p.frameRate ?? 60, 30, 120);
+  p.scannerRate = clamp(p.scannerRate ?? 30, 10, 40);
   return p;
 }
 

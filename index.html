@@ -21,18 +21,14 @@
   <div id="top" class="top">
   <div id="master" class="master">
     <label class="switch" title="Laser output on/off"><input type="checkbox" id="mOn" disabled><i></i><span>Laser</span></label>
-    <label>Brightness <input type="range" id="mBright" min="0" max="100"><span class="v" id="mBrightV"></span></label>
-    <label class="adv">Size <input type="range" id="mSize" min="10" max="100"><span class="v" id="mSizeV"></span></label>
-    <label>Speed <input type="range" id="mSpeed" min="10" max="300"><span class="v" id="mSpeedV"></span></label>
-    <label title="Multiplies every step's time in a timeline">Length <input type="range" id="mLength" min="0.25" max="4" step="0.25"><span class="v" id="mLengthV"></span></label>
-    <label class="adv">Color <select id="mColorMode"></select></label>
-    <label class="adv" title="Moving this switches the color to Color flow">Color speed <input type="range" id="mColor" min="8" max="63"><span class="v" id="mColorV"></span></label>
-    <label class="adv" id="mFlowWrap" title="Color flow style">Flow style <input type="range" id="mFlow" min="8" max="63"><span class="v" id="mFlowV"></span></label>
-    <label class="adv">Frame rate <input type="range" id="mFps" min="30" max="120"><span class="v" id="mFpsV"></span></label>
-    <label class="adv">Scan kpps <input type="range" id="mScan" min="10" max="40"><span class="v" id="mScanV"></span></label>
-    <button id="mMore" class="ghost small" title="Show all master controls">more ▾</button>
+    <div class="vs"><span class="v" id="mBrightV"></span><input type="range" class="vert" id="mBright" min="0" max="100"><small>Bright</small></div>
+    <div class="vs"><span class="v" id="mSizeV"></span><input type="range" class="vert" id="mSize" min="10" max="100"><small>Size</small></div>
+    <div class="vs"><span class="v" id="mSpeedV"></span><input type="range" class="vert" id="mSpeed" min="10" max="300"><small>Speed</small></div>
+    <div class="vs" title="Multiplies every step's time in a timeline"><span class="v" id="mLengthV"></span><input type="range" class="vert" id="mLength" min="0.25" max="4" step="0.25"><small>Length</small></div>
+    <div class="vs" title="Color change speed (switches to color flow)"><span class="v" id="mColorV"></span><input type="range" class="vert" id="mColor" min="8" max="63"><small>Color spd</small></div>
+    <div class="vs" title="Color flow style (switches to color flow)"><span class="v" id="mFlowV"></span><input type="range" class="vert" id="mFlow" min="8" max="63"><small>Flow</small></div>
+    <div id="mColors" class="mcolors" title="Click several colors to combine them"></div>
   </div>
-
   <nav>
     <button data-tab="timeline" class="active">Timeline <span id="tabTlIcon" class="tabicon" role="button">▶</span></button>
     <button data-tab="library">Library</button>
@@ -87,7 +83,8 @@
         <summary><h2>Fine-tune look</h2></summary>
         <div id="runParams" class="grid"></div>
         <div class="row"><label><input type="checkbox" id="liveParams" checked> Send changes live</label>
-          <button id="btnSendParams">Send now</button></div>
+          <button id="btnSendParams">Send now</button>
+          <button id="btnResetParams">Reset all to defaults</button></div>
       </details>
     </section>
 

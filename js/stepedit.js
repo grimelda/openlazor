@@ -1,6 +1,6 @@
 // Step editor popup: duration and look of one step, shown live on the laser.
 // Every slider is active right away; ↺ puts a value back to "use master".
-import { COLORS } from './protocol.js';
+import { colorPicker } from './colors.js';
 
 const $ = (s) => document.querySelector(s);
 let ctx;
@@ -50,7 +50,8 @@ export function open(original, context) {
   // --- header: preview + info ---
   const top = el('div', { className: 'edtop' });
   const cv = el('canvas');
-  ctx.drawItem(cv, item, 160);
+  const redraw = () => ctx.drawItem(cv, item, 160);
+  redraw();
   const meta = ctx.stepMeta(item.page, item.n);
   const name = el('input', { value: item.name, className: 'grow' });
   name.addEventListener('input', () => { item.name = name.value; });
@@ -85,29 +86,17 @@ export function open(original, context) {
     body.appendChild(el('div', { className: 'edrow' }, el('span', { textContent: label }), r, v, reset));
   }
 
-  // --- color ---
-  const colorRow = el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }));
-  const opts = [{ id: null, name: 'Use master', css: '#21262d' }, ...COLORS];
-  const renderColors = () => {
-    colorRow.querySelectorAll('button').forEach((b) => b.remove());
-    for (const o of opts) {
-      const b = el('button', { title: o.name, className: 'swatch' + ((item.look.color ?? null) === o.id ? ' on' : '') });
-      b.style.background = o.css;
-      if (o.id === null) b.textContent = 'M';
-      b.addEventListener('click', stop(() => { item.look.color = o.id; renderColors(); changedLook(); }));
-      colorRow.appendChild(b);
-    }
-  };
+  // --- color: click several to combine; M = follow master ---
+  const picker = colorPicker(item.look.color, (v) => { item.look.color = v ?? null; redraw(); changedLook(); }, { master: true });
   const flowRow = el('div', { className: 'edrow' });
   const flow = el('input', { type: 'range', min: 8, max: 63, value: item.look.flow ?? 8 });
   const fspeed = el('input', { type: 'range', min: 8, max: 63, value: item.look.colorSpeed ?? 8 });
   // moving a flow slider switches this step to color flow (the only mode where they work)
-  const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; renderColors(); } };
+  const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; picker.setValue('flow'); redraw(); } };
   flow.addEventListener('input', () => { item.look.flow = +flow.value; toFlow(); changedLook(); });
   fspeed.addEventListener('input', () => { item.look.colorSpeed = +fspeed.value; toFlow(); changedLook(); });
   flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed);
-  body.append(colorRow, flowRow);
-  renderColors();
+  body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
 
   // --- raw channels (effects) ---
   if (meta) {

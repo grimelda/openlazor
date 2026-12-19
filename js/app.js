@@ -6,6 +6,7 @@ import * as TL from './timeline.js';
 import * as LIB from './library.js';
 import * as ED from './stepedit.js';
 import * as BANKS from './banks.js';
+import { colorPicker } from './colors.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -52,59 +53,39 @@ export function libraryOptions() {
 }
 
 // ---------- master ----------
-const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, colorSpeed: 8, flow: 8, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
+const master = { brightness: 100, size: 100, speed: 100, length: 1, color: 0, colorSpeed: 8, flow: 8, ...JSON.parse(localStorage.getItem('ol.master2') || '{}') };
+delete master.fps; delete master.scan;   // moved to Fine-tune look
 const lengthFactor = () => master.length || 1;
-for (const c of P.COLORS) $('#mColorMode').add(new Option(c.name, c.id));
+const saveMaster = () => localStorage.setItem('ol.master2', JSON.stringify(master));
 const MASTER_UI = [
-  ['#mBright', 'brightness', '#mBrightV', (v) => v + '%'], ['#mSize', 'size', '#mSizeV', (v) => v + '%'],
-  ['#mSpeed', 'speed', '#mSpeedV', (v) => v + '%'], ['#mLength', 'length', '#mLengthV', (v) => '×' + v],
-  ['#mColorMode', 'color'], ['#mColor', 'colorSpeed', '#mColorV', String], ['#mFlow', 'flow', '#mFlowV', String],
-  ['#mFps', 'fps', '#mFpsV', (v) => v + 'Hz'], ['#mScan', 'scan', '#mScanV', String],
+  ['#mBright', 'brightness', (v) => v + '%'], ['#mSize', 'size', (v) => v + '%'],
+  ['#mSpeed', 'speed', (v) => v + '%'], ['#mLength', 'length', (v) => '×' + v],
+  ['#mColor', 'colorSpeed', String], ['#mFlow', 'flow', String],
 ];
-function syncMasterUI() {
-  $('#mFlowWrap').hidden = master.color !== 'flow';
-  $('#mColorMode').value = master.color;
-}
-for (const [sel, key, out, fmt] of MASTER_UI) {
-  const el = $(sel);
-  el.value = master[key];
-  if (out) $(out).textContent = fmt(master[key]);
-  el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
-    master[key] = key === 'color' ? (el.value === 'flow' ? 'flow' : +el.value) : +el.value;
-    // color speed only does something in color flow mode, so moving it switches to flow
-    if ((key === 'colorSpeed' || key === 'flow') && master.color !== 'flow') master.color = 'flow';
-    if (out) $(out).textContent = fmt(master[key]);
-    localStorage.setItem('ol.master2', JSON.stringify(master));
-    syncMasterUI();
-// master bar: always on top, compact while scrolled down
-let compact = false;
-window.addEventListener('scroll', () => {
-  const want = compact ? window.scrollY > 10 : window.scrollY > 90;
-  if (want !== compact) { compact = want; $('#top').classList.toggle('compact', compact); }
-}, { passive: true });
-$('#mMore').addEventListener('click', () => {
-  const open = $('#master').classList.toggle('expanded');
-  $('#mMore').textContent = open ? 'less ▴' : 'more ▾';
+const masterPicker = colorPicker(master.color, (v) => {
+  master.color = v ?? 0; saveMaster(); resendLook(); LIB.refreshAll(); TL.render();
 });
-$('#mOn').addEventListener('change', () => guard(async () => {
-  const on = $('#mOn').checked;
-  await laser.laser(on); laserOn = on; refreshStatus();
-}));
+$('#mColors').appendChild(masterPicker);
+for (const [sel, key, fmt] of MASTER_UI) {
+  const el = $(sel), out = $(sel + 'V');
+  el.value = master[key];
+  out.textContent = fmt(master[key]);
+  el.addEventListener('input', () => {
+    master[key] = +el.value;
+    out.textContent = fmt(master[key]);
+    // color speed and style only work in color flow mode, so moving them switches to flow
+    if ((key === 'colorSpeed' || key === 'flow') && master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); }
+    saveMaster();
     if (key === 'length') { TL.render(); return; }
     resendLook();
   });
 }
-syncMasterUI();
 // master bar: always on top, compact while scrolled down
 let compact = false;
 window.addEventListener('scroll', () => {
   const want = compact ? window.scrollY > 10 : window.scrollY > 90;
   if (want !== compact) { compact = want; $('#top').classList.toggle('compact', compact); }
 }, { passive: true });
-$('#mMore').addEventListener('click', () => {
-  const open = $('#master').classList.toggle('expanded');
-  $('#mMore').textContent = open ? 'less ▴' : 'more ▾';
-});
 $('#mOn').addEventListener('change', () => guard(async () => {
   const on = $('#mOn').checked;
   await laser.laser(on); laserOn = on; refreshStatus();
@@ -212,35 +193,51 @@ async function autoReconnect(tries = 3) {
 
 // ---------- fine-tune look ----------
 const PARAM_UI = [
+  ['frameRate', 'Frame rate (Hz)', 30, 120], ['scannerRate', 'Scan speed (kpps)', 10, 40],
   ['sizeX', 'Size X', 10, 100], ['sizeY', 'Size Y', 10, 100],
   ['positionX', 'Position X', 0, 255], ['positionY', 'Position Y', 0, 255],
   ['rotateZ', 'Rotate Z', 0, 360], ['rotateX', 'Rotate X', 0, 360], ['rotateY', 'Rotate Y', 0, 360],
   ['whiteMax', 'White %', 0, 100], ['redMax', 'Red %', 0, 100], ['greenMax', 'Green %', 0, 100], ['blueMax', 'Blue %', 0, 100],
   ['playMode', 'Device play mode', 0, 3, P.PLAY_MODES],
 ];
+const DEFAULTS = P.defaultRunParams();
+// older versions kept frame rate and scan speed in the master bar
+{ const old = JSON.parse(localStorage.getItem('ol.master2') || '{}');
+  if (old.fps && !localStorage.getItem('ol.fpsMoved')) { runParams.frameRate = old.fps; runParams.scannerRate = old.scan || 30; localStorage.setItem('ol.fpsMoved', '1'); } }
 let linkSize = localStorage.getItem('ol.linkSize') !== '0';
 const paramEls = {};
+const liveParam = () => { localStorage.setItem('ol.run2', JSON.stringify(runParams)); if ($('#liveParams').checked) resendLook(); };
+function setParam(key, value) {
+  runParams[key] = value;
+  const [el, v] = paramEls[key];
+  el.value = value; if (v) v.textContent = value;
+}
 for (const [key, label, min, max, names] of PARAM_UI) {
-  const l = document.createElement('label');
+  const l = document.createElement('div');
+  l.className = 'prow';
+  const reset = Object.assign(document.createElement('button'), { className: 'ghost small', textContent: '↺', title: `Default (${DEFAULTS[key]})` });
+  reset.addEventListener('click', () => {
+    setParam(key, DEFAULTS[key]);
+    if (linkSize && (key === 'sizeX' || key === 'sizeY')) setParam(key === 'sizeX' ? 'sizeY' : 'sizeX', DEFAULTS[key]);
+    liveParam();
+  });
   if (names) {
     const s = document.createElement('select');
     names.forEach((n, i) => s.add(new Option(n, i)));
     s.value = runParams[key];
-    s.addEventListener('change', () => { runParams[key] = +s.value; if ($('#liveParams').checked) resendLook(); });
-    l.append(label, s);
+    paramEls[key] = [s, null];
+    s.addEventListener('change', () => { runParams[key] = +s.value; liveParam(); });
+    l.append(Object.assign(document.createElement('span'), { textContent: label }), s, reset);
   } else {
     const r = Object.assign(document.createElement('input'), { type: 'range', min, max, value: runParams[key] });
     const v = Object.assign(document.createElement('span'), { className: 'v', textContent: runParams[key] });
     paramEls[key] = [r, v];
     r.addEventListener('input', () => {
       runParams[key] = +r.value; v.textContent = r.value;
-      if (linkSize && (key === 'sizeX' || key === 'sizeY')) {
-        const other = key === 'sizeX' ? 'sizeY' : 'sizeX';
-        runParams[other] = +r.value; paramEls[other][0].value = r.value; paramEls[other][1].textContent = r.value;
-      }
-      if ($('#liveParams').checked) resendLook();
+      if (linkSize && (key === 'sizeX' || key === 'sizeY')) setParam(key === 'sizeX' ? 'sizeY' : 'sizeX', +r.value);
+      liveParam();
     });
-    l.append(label, r, v);
+    l.append(Object.assign(document.createElement('span'), { textContent: label }), r, v, reset);
   }
   $('#runParams').appendChild(l);
   if (key === 'sizeY') {
@@ -252,6 +249,10 @@ for (const [key, label, min, max, names] of PARAM_UI) {
   }
 }
 $('#btnSendParams').addEventListener('click', () => { resendLook(); });
+$('#btnResetParams').addEventListener('click', () => {
+  for (const [key] of PARAM_UI) setParam(key, DEFAULTS[key]);
+  liveParam();
+});
 
 // ---------- device presets ----------
 function renderLibs() {
@@ -352,7 +353,7 @@ function downloadStep(item) {
     format: 'openlazor-step', version: 1,
     step: { page: item.page, n: item.n, kind: item.kind, name: item.name, seconds: item.seconds, look: item.look || {}, channels: item.channels },
     device: LIB.stepMeta(item.page, item.n),
-    previews: LIB.patternsOf(item).map(([l, i]) => ({ lib: l, idx: i, ...(LIB.cache[`pat:${l}.${i}`] || {}) })),
+    previews: LIB.patternsOf(item).map(([l, i]) => ({ lib: l, idx: i, ...(LIB.cache[`pt:${l}.${i}`] || {}) })),
   });
 }
 
@@ -397,6 +398,7 @@ if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'
 
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
+  masterColor: () => master.color,
   lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),
   updateItem: (item) => TL.updateItem(item),
