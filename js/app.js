@@ -50,7 +50,7 @@ export function libraryOptions() {
 
 // ---------- master ----------
 laser.master = { brightness: 255, speed: 100, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master') || '{}') };
-const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mFps', 'fps'], ['#mScan', 'scan']];
+const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mFps', 'fps', '#mFpsV'], ['#mScan', 'scan', '#mScanV']];
 for (const [sel, key, out] of M) {
   const el = $(sel);
   el.value = laser.master[key];
