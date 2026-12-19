@@ -1,7 +1,7 @@
 // Web Bluetooth device wrapper: connect, handshake, encrypted request/response.
 import * as P from './protocol.js';
 
-/** Master: brightness scales all color maxima, speed (%) scales autoSpeed, fps and scan rate override. */
+/** Master: brightness scales all color maxima, speed (%) scales autoSpeed, color speed, fps and scan rate override. */
 export function applyMaster(p, m) {
   if (!m) return p;
   const k = (m.brightness ?? 255) / 255;
@@ -9,7 +9,7 @@ export function applyMaster(p, m) {
     ...p,
     whiteMax: Math.round((p.whiteMax ?? 255) * k), redMax: Math.round((p.redMax ?? 255) * k),
     greenMax: Math.round((p.greenMax ?? 255) * k), blueMax: Math.round((p.blueMax ?? 255) * k),
-    autoSpeed: Math.max(0, Math.min(100, Math.round((p.autoSpeed ?? 50) * (m.speed ?? 100) / 100))), frameRate: m.fps ?? p.frameRate, scannerRate: m.scan ?? p.scannerRate,
+    autoSpeed: Math.max(0, Math.min(100, Math.round((p.autoSpeed ?? 50) * (m.speed ?? 100) / 100))), colorSpeed: m.colorSpeed ?? p.colorSpeed, frameRate: m.fps ?? p.frameRate, scannerRate: m.scan ?? p.scannerRate,
   };
 }
 

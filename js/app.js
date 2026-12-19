@@ -49,8 +49,8 @@ export function libraryOptions() {
 }
 
 // ---------- master ----------
-laser.master = { brightness: 255, speed: 100, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master') || '{}') };
-const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mFps', 'fps', '#mFpsV'], ['#mScan', 'scan', '#mScanV']];
+laser.master = { brightness: 255, speed: 100, colorSpeed: 8, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master') || '{}') };
+const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mColor', 'colorSpeed', '#mColorV'], ['#mFps', 'fps', '#mFpsV'], ['#mScan', 'scan', '#mScanV']];
 for (const [sel, key, out] of M) {
   const el = $(sel);
   el.value = laser.master[key];
@@ -223,7 +223,6 @@ renderChips(); renderPresets();
 
 const PARAM_UI = [
   ['whiteMax', 'White', 0, 255], ['redMax', 'Red', 0, 255], ['greenMax', 'Green', 0, 255], ['blueMax', 'Blue', 0, 255],
-  ['colorSpeed', 'Color speed', 0, 100],
   ['sizeX', 'Size X', 10, 100], ['sizeY', 'Size Y', 10, 100],
   ['positionX', 'Position X', 0, 255], ['positionY', 'Position Y', 0, 255],
   ['rotateZ', 'Rotate Z', 0, 360], ['rotateX', 'Rotate X', 0, 360], ['rotateY', 'Rotate Y', 0, 360],
