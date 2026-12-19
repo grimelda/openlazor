@@ -27,7 +27,13 @@
     <div class="vs" title="Multiplies every step's time in a timeline"><span class="v" id="mLengthV"></span><input type="range" class="vert" id="mLength" min="0.25" max="4" step="0.25"><small>Length</small></div>
     <div class="vs" title="Color change speed (switches to color flow)"><span class="v" id="mColorV"></span><input type="range" class="vert" id="mColor" min="0" max="100"><small>Color spd</small></div>
     <div class="mcolors"><div id="mColors" title="Click several colors to combine them"></div>
-      <div class="flowrow"><small>Flow style</small><span id="mFlowPick"></span></div></div>
+      <div class="flowrow"><small>Flow style</small><span id="mFlowPick"></span></div>
+      <div class="flowrow soundrow" title="Listens with this computer's microphone">
+        <label class="switch"><input type="checkbox" id="sOn"><i></i><span>Sound</span></label>
+        <span class="meter"><i id="sMeter"></i></span><span id="sState" class="hint"></span>
+        <label class="sens">Sens <input type="range" id="sSens" min="0" max="100"></label>
+        <button id="sSetup" class="ghost small" title="Which flow styles are calm and which are hectic">⚙</button>
+      </div></div>
   </div>
   <nav>
     <button data-tab="timeline" class="active">Timeline <span id="tabTlIcon" class="tabicon" role="button">▶</span></button>

@@ -9,6 +9,8 @@ import * as BANKS from './banks.js';
 import { colorPicker } from './colors.js';
 import { flowPicker } from './flow.js';
 import * as TLS from './tlsettings.js';
+import { SoundMode, settings as soundSettings, saveSettings as saveSound, calmSet, hecticSet } from './sound.js';
+import { styleOf, iconCss, FLOW_MIN, FLOW_MAX } from './flow.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -102,8 +104,13 @@ $('#mOn').addEventListener('change', () => guard(async () => {
 let lastPlayAt = 0;
 /** The look to send: a step inside the playing timeline also gets the timeline's settings. */
 function lookOf(item) {
-  if (item && player.active && player.item === item && player.timeline) return TLS.lookFor(player.timeline, item, player.mod);
-  return item?.look || {};
+  let look = item && player.active && player.item === item && player.timeline ? TLS.lookFor(player.timeline, item, player.mod) : { ...(item?.look || {}) };
+  const o = sound.on && sound.overlay;
+  if (o) {   // sound mode decides color and flow; it only slows or keeps the motion
+    look = { ...look, color: o.color, flow: o.flow ?? look.flow, cspeed: o.cspeed ?? look.cspeed };
+    if (o.speed) look.speed = Math.round((look.speed ?? 100) * o.speed / 100);
+  }
+  return look;
 }
 async function sendItem(item) {
   lastPlayAt = Date.now();
@@ -144,6 +151,67 @@ function resendLook() {
     } while (lookAgain && laser.connected);
     lookBusy = false;
   })();
+}
+
+// ---------- sound mode ----------
+const sound = new SoundMode();
+const STATE_TEXT = { calm: 'calm', serene: 'serene', burst: 'burst', static: 'static' };
+sound.addEventListener('change', () => { $('#sState').textContent = sound.on ? STATE_TEXT[sound.state] : ''; resendLook(); });
+sound.addEventListener('level', () => {
+  const pct = Math.max(0, Math.min(100, (sound.level + 70) * 1.6));
+  $('#sMeter').style.width = pct + '%';
+  $('#sMeter').className = sound.state;
+});
+$('#sSens').value = soundSettings.sensitivity;
+$('#sSens').addEventListener('input', (e) => { soundSettings.sensitivity = +e.target.value; saveSound(); });
+$('#sOn').addEventListener('change', (e) => guard(async () => {
+  if (e.target.checked) {
+    try { await sound.start(); } catch (err) { e.target.checked = false; throw new Error('microphone not available: ' + err.message); }
+  } else sound.stop();
+}));
+$('#sSetup').addEventListener('click', (e) => { e.stopPropagation(); soundSetup(e.currentTarget); });
+function soundSetup(anchor) {
+  document.querySelector('.fpop.snd')?.remove();
+  const pop = document.createElement('div'); pop.className = 'fpop snd';
+  const draw = () => {
+    const calm = calmSet(), hectic = hecticSet();
+    pop.innerHTML = '<div class="hint">Click a style to sort it: <b class="c">calm</b> (the baseline) → <b class="h">hectic</b> (short bursts on sudden sound) → not used.</div>';
+    const grid = document.createElement('div'); grid.className = 'fgrid';
+    for (let n = FLOW_MIN; n <= FLOW_MAX; n++) {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'fitem ' + (calm.includes(n) ? 'calm' : hectic.includes(n) ? 'hectic' : '');
+      b.title = `Style ${n}: ${styleOf(n).label}`;
+      const i = document.createElement('i'); i.style.background = iconCss(n);
+      b.append(i, Object.assign(document.createElement('small'), { textContent: n }));
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        let c = calmSet().slice(), h = hecticSet().slice();
+        if (c.includes(n)) { c = c.filter((x) => x !== n); h.push(n); }
+        else if (h.includes(n)) h = h.filter((x) => x !== n);
+        else c.push(n);
+        soundSettings.calm = c; soundSettings.hectic = h; saveSound(); draw();
+      });
+      grid.appendChild(b);
+    }
+    const opts = document.createElement('div'); opts.className = 'fname';
+    for (const [k, label] of [['hectics', 'Hectic bursts'], ['statics', 'Static moments']]) {
+      const l = document.createElement('label');
+      const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: soundSettings[k] });
+      cb.addEventListener('change', () => { soundSettings[k] = cb.checked; saveSound(); });
+      l.append(cb, ' ' + label); opts.appendChild(l);
+    }
+    const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Automatic sorting' });
+    reset.addEventListener('click', (ev) => { ev.stopPropagation(); soundSettings.calm = null; soundSettings.hectic = null; saveSound(); draw(); });
+    opts.appendChild(reset);
+    pop.append(grid, opts);
+  };
+  draw();
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(4, Math.min(window.innerWidth - pop.offsetWidth - 4, r.left - 200)) + 'px';
+  pop.style.top = (r.bottom + 4) + 'px';
+  const outside = (ev) => { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('click', outside, true); } };
+  setTimeout(() => document.addEventListener('click', outside, true), 0);
 }
 
 // ---------- player ----------

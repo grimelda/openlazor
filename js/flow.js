@@ -12,11 +12,13 @@ export function styleOf(n) {
   if (n === 8) return { cols: [1, 2, 3, 4, 5, 6, 0].map((i) => BASE_CSS[i]), segs: 7, kind: 'cycle', label: 'Jumps through red, yellow, green, cyan, blue, purple, white' };
   if (n === 9) return { cols: ['#f00', '#0f0', '#00f'], segs: 3, kind: 'cycle', label: 'Jumps through red, green, blue' };
   if (n === 10) return { cols: [], segs: 0, kind: 'unknown', label: 'Not used by any effect (unknown)' };
-  if (n === 11) return { cols: ['#00f'], segs: 1, kind: 'solid', label: 'Blue' };
+  if (n === 11) return { cols: ['#0f0', '#0f0', '#0f0', '#0f0', '#0f0', '#0f0', '#0f0', '#fff'], segs: 8, kind: 'segments', label: 'Green with a short white strand floating through (calm)', override: { busy: 0.15 } };
   if (n >= 12 && n <= 59) {
     const t = SEG[n - 11];
     if (!t) return { cols: [], segs: 0, kind: 'unknown', label: 'Unknown' };
     const names = t.c.map((i) => BASE_NAME[i]);
+    const seen = { 12: ['Fast train of all colors in equal wagons (hectic)', 1], 13: ['Red and white train, medium speed (semi calm)', 0.35] }[n];
+    if (seen) return { cols: t.c.map((i) => BASE_CSS[i]), segs: t.f, gaps: !!t.b, kind: t.f === 0 ? 'snake' : 'segments', label: seen[0], override: { busy: seen[1] } };
     return {
       cols: t.c.map((i) => BASE_CSS[i]), segs: t.f, gaps: !!t.b, kind: t.f === 0 ? 'snake' : 'segments',
       label: t.f === 0 ? `Every point a different color (${names.join(', ')}), moving like a snake`
