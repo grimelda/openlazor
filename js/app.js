@@ -34,8 +34,24 @@ function download(name, obj) {
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 export function libraryOptions() {
-  if (libs?.length) return libs.map((l) => ({ page: l.pageNumber, name: `${l.pageNumber} · ${l.name}`, files: l.fileTotal }));
-  return Object.entries(P.LIBRARY_NAMES).map(([n, name]) => ({ page: +n, name: `${n} · ${name}`, files: 0 }));
+  if (libs?.length) return libs.map((l) => ({ page: l.pageNumber, label: l.name, name: `p${l.pageNumber} · ${l.name}`, files: l.fileTotal }));
+  // Before the device was read: show pages 1..18 with the vendor's usual names.
+  return Array.from({ length: 18 }, (_, i) => i + 1).map((n) => ({ page: n, label: P.LIBRARY_NAMES[n] || `Page ${n}`, name: `p${n} · ${P.LIBRARY_NAMES[n] || 'Page ' + n}`, files: 0 }));
+}
+
+// ---------- master ----------
+laser.master = { brightness: 255, speed: 100, fps: 60, scan: 30, ...JSON.parse(localStorage.getItem('ol.master') || '{}') };
+const M = [['#mBright', 'brightness', '#mBrightV'], ['#mSpeed', 'speed', '#mSpeedV'], ['#mFps', 'fps'], ['#mScan', 'scan']];
+for (const [sel, key, out] of M) {
+  const el = $(sel);
+  el.value = laser.master[key];
+  if (out) $(out).textContent = el.value;
+  el.addEventListener('input', () => {
+    laser.master[key] = +el.value;
+    if (out) $(out).textContent = el.value;
+    localStorage.setItem('ol.master', JSON.stringify(laser.master));
+    sendParamsSoon(true);
+  });
 }
 
 // ---------- log ----------
@@ -72,33 +88,114 @@ $('#btnLaser').addEventListener('click', () => guard(async () => {
   await laser.laser(!laserOn); laserOn = !laserOn; refreshStatus();
 }));
 
-// ---------- play ----------
-function fillLibSelect(sel, value) {
-  sel.innerHTML = '';
-  for (const o of libraryOptions()) sel.add(new Option(o.name, o.page));
-  if (value != null) sel.value = value;
+// ---------- play: preset browser ----------
+let currentPage = +(localStorage.getItem('ol.page') || 7);
+let playingKey = null;
+const thumbs = JSON.parse(localStorage.getItem('ol.thumbs') || '{}');
+const saveThumbs = () => { try { localStorage.setItem('ol.thumbs', JSON.stringify(thumbs)); } catch {} };
+
+function libInfo(page) { return libraryOptions().find((o) => o.page === page) || { page, name: `Page ${page}`, files: 0 }; }
+
+function renderChips() {
+  const box = $('#libChips');
+  box.innerHTML = '';
+  for (const o of libraryOptions()) {
+    const b = document.createElement('button');
+    b.className = o.page === currentPage ? 'active' : '';
+    b.textContent = o.label;
+    const sm = document.createElement('small'); sm.textContent = `p${o.page}`; b.appendChild(sm);
+    b.addEventListener('click', () => { currentPage = o.page; localStorage.setItem('ol.page', o.page); renderChips(); renderPresets(); });
+    box.appendChild(b);
+  }
 }
-fillLibSelect($('#playLib'), 7);
-async function playCurrent() {
-  await laser.playPreset(+$('#playLib').value, +$('#playFile').value);
-  laserOn = true; refreshStatus();
+
+function drawThumb(canvas, t) {
+  const g = canvas.getContext('2d');
+  const W = canvas.width = canvas.height = 96;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+  if (!t?.pts?.length) { g.fillStyle = '#30363d'; g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText(t ? 'empty' : '?', W / 2, W / 2 + 4); return; }
+  const s = W / 256;
+  g.lineWidth = 1.2; g.shadowBlur = 3;
+  let prev = null;
+  for (const [x, y, r, gg, bb, blank] of t.pts) {
+    if (prev && !blank) {
+      const col = `rgb(${r},${gg},${bb})`;
+      g.strokeStyle = col; g.shadowColor = col;
+      g.beginPath(); g.moveTo(prev[0] * s, W - prev[1] * s); g.lineTo(x * s, W - y * s); g.stroke();
+    }
+    prev = [x, y];
+  }
 }
-$('#btnPlay').addEventListener('click', () => guard(playCurrent));
-$('#btnNext').addEventListener('click', () => guard(() => { $('#playFile').value = +$('#playFile').value + 1; return playCurrent(); }));
-$('#btnPrev').addEventListener('click', () => guard(() => { $('#playFile').value = Math.max(1, +$('#playFile').value - 1); return playCurrent(); }));
+
+function renderPresets() {
+  const grid = $('#presetGrid');
+  grid.innerHTML = '';
+  const info = libInfo(currentPage);
+  const n = info.files || Math.max(12, ...Object.keys(thumbs).filter((k) => k.startsWith(currentPage + '.')).map((k) => +k.split('.')[1]));
+  for (let f = 1; f <= n; f++) {
+    const key = `${currentPage}.${f}`;
+    const t = thumbs[key];
+    const d = document.createElement('div');
+    d.className = 'preset' + (playingKey === key ? ' playing' : '');
+    d.title = `${info.label} #${f} (page ${currentPage}, preset ${f})`;
+    const c = document.createElement('canvas');
+    drawThumb(c, t);
+    d.appendChild(c);
+    d.append(`#${f}`);
+    if (t) {
+      const badge = document.createElement('span');
+      const anim = t.frames > 1;
+      badge.className = 'badge ' + (anim ? 'anim' : 'still');
+      badge.textContent = anim ? `${t.frames} fr` : 'still';
+      d.appendChild(badge);
+    }
+    d.addEventListener('click', () => guard(async () => {
+      await laser.playPreset(currentPage, f);
+      playingKey = key; laserOn = true; refreshStatus(); renderPresets();
+    }));
+    grid.appendChild(d);
+  }
+  if (!info.files) {
+    const more = Object.assign(document.createElement('button'), { textContent: '+ more' });
+    more.addEventListener('click', () => { thumbs[`${currentPage}.${n + 12}`] ??= null; renderPresets(); });
+    grid.appendChild(more);
+  }
+}
+
+async function loadPreviews() {
+  const page = currentPage, info = libInfo(page);
+  const n = info.files || 12;
+  for (let f = 1; f <= n; f++) {
+    if (page !== currentPage) return;
+    if (thumbs[`${page}.${f}`]) continue;
+    setStatus(`Reading preview ${f}/${n}…`, 'busy');
+    let pat = null;
+    try { pat = await laser.readPattern(page, f, PALETTE, 4); } catch (e) { log({ dir: 'sys', msg: `preview ${page}.${f}: ${e.message}` }); }
+    if (!pat) { if (!info.files) break; continue; }
+    const step = Math.max(1, Math.ceil(pat.points.length / 500));
+    thumbs[`${page}.${f}`] = {
+      frames: pat.frameTotal, total: pat.patternTotal, points: pat.pointTotal,
+      pts: pat.points.filter((_, i) => i % step === 0).map((p) => [p.x, p.y, ...p.rgb, p.blank ? 1 : 0]),
+    };
+    saveThumbs(); renderPresets();
+  }
+  refreshStatus();
+}
+$('#btnPreviews').addEventListener('click', () => guard(loadPreviews));
+renderChips(); renderPresets();
 
 const PARAM_UI = [
-  ['whiteMax', 'Brightness (white)', 0, 255], ['redMax', 'Red', 0, 255], ['greenMax', 'Green', 0, 255], ['blueMax', 'Blue', 0, 255],
-  ['autoSpeed', 'Auto speed', 0, 100], ['colorSpeed', 'Color speed', 0, 100],
+  ['whiteMax', 'White', 0, 255], ['redMax', 'Red', 0, 255], ['greenMax', 'Green', 0, 255], ['blueMax', 'Blue', 0, 255],
+  ['colorSpeed', 'Color speed', 0, 100],
   ['sizeX', 'Size X', 10, 100], ['sizeY', 'Size Y', 10, 100],
   ['positionX', 'Position X', 0, 255], ['positionY', 'Position Y', 0, 255],
   ['rotateZ', 'Rotate Z', 0, 360], ['rotateX', 'Rotate X', 0, 360], ['rotateY', 'Rotate Y', 0, 360],
   ['playMode', 'Device play mode', 0, 3, P.PLAY_MODES],
 ];
 let sendTimer = null;
-function sendParamsSoon() {
+function sendParamsSoon(force = false) {
   localStorage.setItem('ol.run', JSON.stringify(runParams));
-  if (!$('#liveParams').checked || !laser.connected) return;
+  if ((!force && !$('#liveParams').checked) || !laser.connected) return;
   clearTimeout(sendTimer);
   sendTimer = setTimeout(() => guard(() => laser.setRunParams(runParams)), 120);
 }
@@ -145,13 +242,15 @@ function renderLibs() {
   box.appendChild(grid);
 }
 renderLibs();
+$('#btnReadLibs2').addEventListener('click', () => $('#btnReadLibs').click());
 $('#btnReadLibs').addEventListener('click', () => guard(async () => {
   setStatus('Reading libraries…', 'busy');
   libs = await laser.readLibraries();
   dump.libraries = libs;
   localStorage.setItem('ol.libs', JSON.stringify(libs));
-  renderLibs(); fillLibSelect($('#playLib'), $('#playLib').value); TL.render(); refreshStatus();
+  renderLibs(); renderChips(); renderPresets(); TL.render(); refreshStatus();
 }));
+$('#btnForgetLibs').addEventListener('click', () => { libs = null; localStorage.removeItem('ol.libs'); renderLibs(); renderChips(); renderPresets(); TL.render(); });
 $('#btnReadLists').addEventListener('click', () => guard(async () => {
   setStatus('Reading play lists…', 'busy');
   dump.playLists = await laser.readPlayLists();

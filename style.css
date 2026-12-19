@@ -46,3 +46,21 @@ canvas { background:#000; border-radius:6px; border:1px solid var(--line); margi
 .lib { border:1px solid var(--line); border-radius:8px; padding:10px; }
 .lib b { display:block; } .lib .files { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
 .lib .files button { padding:2px 7px; font-size:12px; }
+
+.master { display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:8px 16px; border-bottom:1px solid var(--line); background:#11161d; }
+.master b { color:var(--acc); font-size:13px; text-transform:uppercase; letter-spacing:1px; }
+.master input[type=range] { width:130px; }
+.master .v { width:30px; color:var(--fg); }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+.chips button { border-radius:999px; padding:4px 12px; font-size:13px; }
+.chips button.active { background:var(--acc); color:#04231a; border-color:var(--acc); }
+.chips small { color:inherit; opacity:.7; margin-left:4px; }
+.presets { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; }
+.preset { position:relative; background:#000; border:1px solid var(--line); border-radius:8px; padding:4px; cursor:pointer; text-align:center; color:var(--mute); font-size:12px; }
+.preset:hover { border-color:var(--mute); }
+.preset.playing { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); color:var(--fg); }
+.preset canvas { width:100%; aspect-ratio:1; display:block; margin:0 0 3px; border:none; background:#000; }
+.preset .badge { position:absolute; top:6px; right:6px; }
+.badge { font-size:10px; padding:1px 6px; border-radius:999px; background:#21262d; color:var(--mute); }
+.badge.anim { background:#3b2a6b; color:#d2c4ff; }
+.badge.still { background:#1f3a4a; color:#9ed8ff; }

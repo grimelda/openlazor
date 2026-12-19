@@ -1,6 +1,18 @@
 // Web Bluetooth device wrapper: connect, handshake, encrypted request/response.
 import * as P from './protocol.js';
 
+/** Master: brightness scales all color maxima, speed (%) scales autoSpeed, fps and scan rate override. */
+export function applyMaster(p, m) {
+  if (!m) return p;
+  const k = (m.brightness ?? 255) / 255;
+  return {
+    ...p,
+    whiteMax: Math.round((p.whiteMax ?? 255) * k), redMax: Math.round((p.redMax ?? 255) * k),
+    greenMax: Math.round((p.greenMax ?? 255) * k), blueMax: Math.round((p.blueMax ?? 255) * k),
+    autoSpeed: Math.max(0, Math.min(100, Math.round((p.autoSpeed ?? 50) * (m.speed ?? 100) / 100))), frameRate: m.fps ?? p.frameRate, scannerRate: m.scan ?? p.scannerRate,
+  };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Laser extends EventTarget {
@@ -156,7 +168,8 @@ export class Laser extends EventTarget {
   // ---------- high level ----------
   laser(on) { return this.command(P.FN.MY_DEVICE, P.ACT.ENABLE_LASER_OUTPUT, P.payload.laser(on)); }
   playPreset(page, file) { return this.command(P.FN.PATTERN_LIBRARY, P.LIB_ACT.FRAME_PLAYING, P.payload.playPreset(page, file)); }
-  setRunParams(p) { return this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, P.encodeRunParams(p)); }
+  /** Run parameters with the master controls applied on top. */
+  setRunParams(p) { return this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, P.encodeRunParams(applyMaster(p, this.master))); }
 
   async readLibraries() {
     const libs = [];
@@ -198,9 +211,9 @@ export class Laser extends EventTarget {
     return all;
   }
 
-  async readPattern(lib, idx, palette) {
+  async readPattern(lib, idx, palette, maxChunks = 200) {
     let acc = null;
-    for (let guard = 0; guard < 200; guard++) {
+    for (let guard = 0; guard < maxChunks; guard++) {
       const r = P.parsePattern(await this.command(P.FN.MY_DEVICE, P.ACT.SEARCH_PATTERN_LIB_DATA,
         P.payload.pattern(lib, idx, acc ? acc.points.length : 1)), palette);
       if (!r) break;
