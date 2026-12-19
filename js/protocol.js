@@ -40,11 +40,13 @@ export const RT_ACT = { PLAY_STOP: 1, PLAY_START: 2, PLAY_EFFECT: 3, CLEAR_PLAY_
 
 export const PLAY_MODES = ['loop', 'random', 'sequence', 'single'];
 
-// Names the vendor app gives to library "filesNumber" ids.
+// Names the vendor app gives to library "filesNumber" ids (same id can be a pattern or an effect library).
 export const LIBRARY_NAMES = {
-  2: 'Point beams', 4: 'Aurora', 5: 'Time tunnel', 6: 'Outdoors', 7: 'Hotspot', 8: 'Circles',
-  9: 'Lines', 10: 'Polygons', 11: 'Waves', 12: 'Geometry', 13: 'High beams', 14: 'Highlight',
-  16: 'Dancers', 17: 'People', 18: 'Holidays',
+  1: 'Downloads', 2: 'Mixture', 3: 'Animation', 4: 'Aurora', 5: 'Time tunnel', 6: 'Outdoors', 7: 'Hotspot',
+  8: 'Circles', 9: 'Lines', 10: 'Polygons', 11: 'Waves', 12: 'Geometry', 13: 'High beams', 14: 'Highlight',
+  15: 'Point beams', 16: 'Dancers', 17: 'People', 18: 'Holidays', 19: 'Sports', 20: 'Christmas', 21: 'Chinese',
+  22: 'Wedding', 23: 'Text & logo', 24: 'Numbers & clock', 25: 'KTV', 26: 'Club', 27: 'Party', 28: 'Live',
+  29: 'Interaction', 30: 'Advertising',
 };
 
 // ---------- byte helpers ----------
@@ -248,7 +250,7 @@ function readFields(bytes, off, fields) {
 }
 
 export const LIB_FILE_FIELDS = [
-  ['pageNumber', 1], ['fileNameKeyId', 4], ['deleted', 1], ['size', 4], ['stepTotal', 1],
+  ['pageNumber', 1], ['fileNameKeyId', 4], ['flags', 1], ['size', 4], ['stepTotal', 1],
   ['fileTotal', 1], ['filesNumber', 1], ['filesMerge', 1], ['downloadPageMax', 1], ['reserve', 1],
 ];
 
@@ -256,7 +258,14 @@ export function parseLibFile(b) {
   const d = dataPayload(b); if (!d) return null;
   const libTotal = d.payload[0];
   const [f] = readFields(d.payload, 1, LIB_FILE_FIELDS);
-  return { libTotal, ...f, name: LIBRARY_NAMES[f.filesNumber] || `Library ${f.filesNumber}` };
+  // flags bit 0x40 = effect library (items are steps), 0x10 = user download.
+  const isEffect = !!(f.flags & 0x40), isDownload = !!(f.flags & 0x10);
+  const count = isEffect ? f.stepTotal : f.fileTotal;
+  return {
+    libTotal, ...f, isEffect, isDownload, count,
+    kind: isDownload ? 'download' : isEffect ? 'effect' : 'pattern',
+    name: LIBRARY_NAMES[f.filesNumber] || `Library ${f.filesNumber}`,
+  };
 }
 
 export function parsePlayList(b) {

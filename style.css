@@ -64,3 +64,4 @@ canvas { background:#000; border-radius:6px; border:1px solid var(--line); margi
 .badge { font-size:10px; padding:1px 6px; border-radius:999px; background:#21262d; color:var(--mute); }
 .badge.anim { background:#3b2a6b; color:#d2c4ff; }
 .badge.still { background:#1f3a4a; color:#9ed8ff; }
+.chips .chiphead { width:100%; font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--mute); margin-top:4px; }
