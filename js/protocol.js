@@ -42,7 +42,7 @@ export const PLAY_MODES = ['loop', 'random', 'sequence', 'single'];
 
 // Names the vendor app gives to library "filesNumber" ids (same id can be a pattern or an effect library).
 export const LIBRARY_NAMES = {
-  1: 'Downloads', 2: 'Mixture', 3: 'Animation', 4: 'Aurora', 5: 'Time tunnel', 6: 'Outdoors', 7: 'Hotspot',
+  1: 'Downloads', 2: 'Mixture', 3: 'Animation', 4: 'Northlight', 5: 'Time tunnel', 6: 'Outdoors', 7: 'Hotspot',
   8: 'Circles', 9: 'Lines', 10: 'Polygons', 11: 'Waves', 12: 'Geometry', 13: 'High beams', 14: 'Highlight',
   15: 'Point beams', 16: 'Dancers', 17: 'People', 18: 'Holidays', 19: 'Sports', 20: 'Christmas', 21: 'Chinese',
   22: 'Wedding', 23: 'Text & logo', 24: 'Numbers & clock', 25: 'KTV', 26: 'Club', 27: 'Party', 28: 'Live',
