@@ -64,10 +64,10 @@ const MASTER_UI = [
   ['#mColor', 'colorSpeed', String],
 ];
 const masterPicker = colorPicker(master.color, (v) => {
-  master.color = v ?? 0; saveMaster(); resendLook(); LIB.refreshAll(); TL.render();
+  master.color = v ?? 0; saveMaster(); resendLook();   // master color is applied on the laser only; tiles keep the steps' own colors
 });
 $('#mColors').appendChild(masterPicker);
-const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); LIB.refreshAll(); TL.render(); } };
+const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); } };
 $('#mFlowPick').appendChild(flowPicker(master.flow, (n) => { master.flow = n; toFlow(); saveMaster(); resendLook(); }));
 for (const [sel, key, fmt] of MASTER_UI) {
   const el = $(sel), out = $(sel + 'V');
@@ -403,7 +403,6 @@ if (localStorage.getItem('ol.tile')) setTileSize(+localStorage.getItem('ol.tile'
 
 const shared = {
   laser, player, libraryOptions, KIND_LABEL, setStatus, refreshStatus, guard, log: (x) => log(x), PALETTE, dump, download,
-  masterColor: () => master.color,
   lengthFactor, playNow, previewLook, addToTimeline, downloadStep, saveToBank, setTileSize, KIND: KIND_LABEL,
   openEditor: (item, context) => ED.open(item, context),
   updateItem: (item) => TL.updateItem(item),

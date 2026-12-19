@@ -15,8 +15,9 @@ let bgToken = 0;
 
 export const cache = {};   // 'pt:lib.idx' -> thumb, 'eff:page' -> {step: meta}, 'sig:page' -> signature
 
-function setCache(k, v) { cache[k] = v; store.put(k, v).catch(() => {}); }
-function dropCache(k) { delete cache[k]; store.del(k).catch(() => {}); }
+const drawn = new Map();   // rendered tiles, so re-renders only copy pixels
+function setCache(k, v) { drawn.clear(); cache[k] = v; store.put(k, v).catch(() => {}); }
+function dropCache(k) { drawn.clear(); delete cache[k]; store.del(k).catch(() => {}); }
 
 export async function loadCache() {
   try {
@@ -113,7 +114,7 @@ function framesOf(item) {
 }
 
 /** Draw an item: effect presets with several parts show each part in a small grid. */
-export function drawItem(canvas, item, size = 112) {
+function renderItem(canvas, item, size) {
   const g = canvas.getContext('2d');
   const W = canvas.width = canvas.height = size;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
@@ -123,12 +124,24 @@ export function drawItem(canvas, item, size = 112) {
     g.fillStyle = '#30363d'; g.font = '12px system-ui'; g.textAlign = 'center';
     g.fillText(frames.length ? '…' : 'loading', W / 2, W / 2 + 4); return;
   }
-  const mask = colorMask(item.look?.color ?? ctx.masterColor?.());
+  const mask = colorMask(item.look?.color);
   const n = Math.min(frames.length, 9);
   const cols = n === 1 ? 1 : n <= 4 ? 2 : 3;
   const cell = W / cols;
   for (let k = 0; k < n; k++) R.drawPoints(g, R.tint(frames[k] || [], mask), (k % cols) * cell, Math.floor(k / cols) * cell, cell - (cols > 1 ? 2 : 0));
   if (frames.length > 9) { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(`+${frames.length - 9}`, W - 22, W - 6); }
+}
+
+export function drawItem(canvas, item, size = 112) {
+  const key = JSON.stringify([item.page, item.n, item.kind, item.parts, item.channels, item.look?.color, size]);
+  let img = drawn.get(key);
+  if (!img) {
+    img = document.createElement('canvas');
+    renderItem(img, item, size);
+    if (framesOf(item).some((f) => f)) { drawn.set(key, img); if (drawn.size > 600) drawn.delete(drawn.keys().next().value); }
+  }
+  canvas.width = canvas.height = size;
+  canvas.getContext('2d').drawImage(img, 0, 0);
 }
 
 function toThumb(pat) {
