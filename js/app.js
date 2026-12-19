@@ -7,7 +7,7 @@ import * as LIB from './library.js';
 import * as ED from './stepedit.js';
 import * as BANKS from './banks.js';
 import { colorPicker } from './colors.js';
-import { flowPicker } from './flow.js';
+import { colorFlow } from './colorflow.js';
 import * as TLS from './tlsettings.js';
 import { SoundMode, settings as soundSettings, saveSettings as saveSound, calmSet, hecticSet } from './sound.js';
 import { styleOf, iconCss, FLOW_MIN, FLOW_MAX } from './flow.js';
@@ -66,12 +66,12 @@ const MASTER_UI = [
   ['#mSpeed', 'speed', (v) => v + '%'], ['#mLength', 'length', (v) => '×' + v],
   ['#mColor', 'cspeed', (v) => v + '%'],
 ];
-const masterPicker = colorPicker(master.color, (v) => {
-  master.color = v ?? 0; saveMaster(); resendLook();   // master color is applied on the laser only; tiles keep the steps' own colors
+// color and flow: two sliders, moving one turns the other off
+const masterPicker = colorFlow({ color: master.color, flow: master.flow }, ({ color, flow }) => {
+  master.color = color ?? 0; master.flow = flow; saveMaster(); resendLook();   // applied on the laser only; tiles keep the steps' own colors
 });
 $('#mColors').appendChild(masterPicker);
-const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); } };
-$('#mFlowPick').appendChild(flowPicker(master.flow, (n) => { master.flow = n; toFlow(); saveMaster(); resendLook(); }));
+const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue({ color: 'flow', flow: master.flow }); } };
 for (const [sel, key, fmt] of MASTER_UI) {
   const el = $(sel), out = $(sel + 'V');
   el.value = master[key];

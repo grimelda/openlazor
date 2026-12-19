@@ -220,3 +220,22 @@ button.badge.edit { border:none; cursor:pointer; } button.badge.edit:hover { bac
 .chgrid input { width:100%; padding:2px 4px; font-size:12px; }
 .chgrid label.known input { border-color:#39d0a0; }
 .chgrid label.used input { border-color:#f0883e; }
+
+/* color + flow sliders */
+.cflow { display:flex; flex-direction:column; gap:4px; min-width:250px; width:100%; max-width:460px; }
+.cfrow { display:flex; align-items:center; gap:6px; }
+.cfrow small { width:36px; color:var(--mute); font-size:12px; }
+.cfrow i { flex:none; width:18px; height:18px; border-radius:50%; border:1px solid #30363d; }
+.cfrow input[type=range] { flex:1; min-width:90px; }
+.cfrow .cap { font-size:12px; color:var(--fg); width:130px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cfrow.dim { opacity:.4; }
+.cfrow.dim .cap { color:var(--mute); }
+.edrow.colors .cflow { max-width:none; }
+.top.compact .mcolors { flex-direction:row; align-items:center; flex-wrap:nowrap; gap:10px; min-width:0; }
+.top.compact .cflow { flex-direction:row; gap:8px; min-width:0; }
+.top.compact .cfrow .cap, .top.compact .cfrow small { display:none; }
+.top.compact .cfrow input[type=range] { min-width:70px; }
+.top.compact .vs small { display:none; }
+.top.compact .mcolors { justify-content:flex-start; flex:none; }
+.top.compact #mCtype { display:none; }
+.top.compact .master { align-items:center; }

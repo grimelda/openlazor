@@ -1,7 +1,6 @@
 // Step editor popup: duration and look of one step, shown live on the laser.
 // Every slider is active right away; ↺ puts a value back to "use master".
-import { colorPicker } from './colors.js';
-import { flowPicker } from './flow.js';
+import { colorFlow } from './colorflow.js';
 
 const $ = (s) => document.querySelector(s);
 let ctx;
@@ -95,21 +94,22 @@ export function open(original, context) {
   }
 
   // --- color: click several to combine; M = follow master ---
-  const picker = colorPicker(item.look.color, (v) => { item.look.color = v ?? null; redraw(); changedLook(); }, { master: true });
+  const picker = colorFlow({ color: item.look.color ?? undefined, flow: item.look.flow ?? 8 }, ({ color, flow }) => {
+    item.look.color = color ?? null; if (color === 'flow') item.look.flow = flow; redraw(); changedLook();
+  }, { master: true });
   const flowRow = el('div', { className: 'edrow' });
   const fspeed = el('input', { type: 'range', min: 0, max: 100, value: item.look.cspeed ?? 30 });
   const fspeedV = el('span', { className: 'v', textContent: item.look.cspeed != null ? item.look.cspeed + '%' : 'master' });
   // flow style and color speed switch this step to color flow (the only mode where they work)
-  const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; picker.setValue('flow'); redraw(); } };
-  const flow = flowPicker(item.look.flow ?? 8, (n) => { item.look.flow = n; toFlow(); changedLook(); });
+  const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; picker.setValue({ color: 'flow', flow: item.look.flow ?? 8 }); redraw(); } };
   fspeed.addEventListener('input', () => { fspeedV.textContent = fspeed.value + '%'; });
   fspeed.addEventListener('change', () => { item.look.cspeed = +fspeed.value; toFlow(); changedLook(); });   // on release: each write blanks the laser
   const ctype = el('select', { title: 'Kind of color change' });
   for (const [v, l] of [['', 'master'], ['fade', 'fade per item'], ['run', 'color running through']]) ctype.add(new Option(l, v));
   ctype.value = item.look.ctype || '';
   ctype.addEventListener('change', () => { item.look.ctype = ctype.value || null; toFlow(); changedLook(); });
-  flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV, ctype);
-  body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
+  flowRow.append(el('span', { textContent: 'Color speed' }), fspeed, fspeedV, ctype);
+  body.append(el('div', { className: 'edrow colors' }, picker), flowRow);
 
   // --- raw channels (effects): one box per channel, changes play live ---
   const base = item.channels?.length ? item.channels : meta?.channels;

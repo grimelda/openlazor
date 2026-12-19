@@ -27,7 +27,7 @@
     <div class="vs" title="Multiplies every step's time in a timeline"><span class="v" id="mLengthV"></span><input type="range" class="vert" id="mLength" min="0.25" max="4" step="0.25"><small>Length</small></div>
     <div class="vs" title="Color change speed (switches to color flow)"><span class="v" id="mColorV"></span><input type="range" class="vert" id="mColor" min="0" max="100"><small>Color spd</small><button id="mCtype" class="vary" title="Kind of color change: fade per item, or a color running through"></button></div>
     <div class="mcolors"><div id="mColors" title="Click several colors to combine them"></div>
-      <div class="flowrow"><small>Flow style</small><span id="mFlowPick"></span></div>
+      
       <div class="flowrow soundrow" title="Listens with this computer's microphone">
         <label class="switch"><input type="checkbox" id="sOn"><i></i><span>Sound</span></label>
         <span class="meter"><i id="sMeter"></i></span><span id="sState" class="hint"></span>
@@ -79,6 +79,8 @@
         <div class="row">
           <h2 class="grow">Library</h2>
           <button id="btnReadLibs2">Read library list from device</button>
+          <button id="libImport" title="Import step, bank or timeline files into a bank">Import</button>
+          <input type="file" id="libFile" accept=".json,application/json" multiple hidden>
           <button id="libMore" title="Options for this library">⋯ Options</button>
         </div>
         <div id="libChips" class="chips"></div>

@@ -379,8 +379,46 @@ export function want(item) {
   startBackground();
 }
 
+// ---------- import files into a bank ----------
+/** Steps from an openlazor file: a step, a bank or a timeline (its steps). */
+function stepsOf(d) {
+  if (d.format === 'openlazor-step' && d.step) return { name: d.step.name, items: [{ ...d.step, channels: d.step.channels || d.device?.channels }] };
+  if (d.format === 'openlazor-bank' && d.bank) return { name: d.bank.name, items: d.bank.items || [] };
+  if (d.format === 'openlazor-timeline' && d.timeline) return { name: d.timeline.name, items: d.timeline.items || [] };
+  throw new Error('not an OpenLazor file');
+}
+const cleanStep = (st) => {
+  const it = { page: st.page, n: st.n, kind: st.kind || 'effect', parts: st.parts || 1, name: st.name || `Step ${st.n}`,
+    seconds: st.seconds || 8, factor: st.factor ?? 1, look: st.look || {} };
+  if (st.channels?.length) it.channels = st.channels;
+  return it;
+};
+async function importFiles(files) {
+  const got = [];
+  let name = null;
+  for (const f of files) {
+    try { const s = stepsOf(JSON.parse(await f.text())); got.push(...s.items.map(cleanStep)); name ??= s.name; }
+    catch (err) { ctx.setStatus(`Could not import ${f.name}: ${err.message}`, 'busy'); }
+  }
+  if (!got.length) return;
+  const into = (bank) => {
+    for (const it of got) BANKS.addItem(bank.id, it);
+    ctx.setStatus(`Added ${got.length} step${got.length > 1 ? 's' : ''} to bank “${bank.name}”`, 'on');
+    openLib(bank.id);
+  };
+  const banks = BANKS.list();
+  const items = [
+    { header: `${got.length} step${got.length > 1 ? 's' : ''} to import` },
+    { label: `+ New bank “${name || 'Imported'}”`, action: () => into(BANKS.create(name || 'Imported')) },
+  ];
+  if (banks.length) items.push('-', { header: 'Add to an existing bank' }, ...banks.map((b) => ({ label: `${b.name} (${b.items.length})`, action: () => into(b) })));
+  showMenu($('#libImport'), items);
+}
+
 export function init(c) {
   ctx = c;
+  $('#libImport').addEventListener('click', () => $('#libFile').click());
+  $('#libFile').addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; importFiles(fs); });
   $('#libMore').addEventListener('click', (e) => { e.stopPropagation(); fieldMenu(e.currentTarget); });
   renderChips(); render();
 }
