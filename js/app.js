@@ -7,6 +7,7 @@ import * as LIB from './library.js';
 import * as ED from './stepedit.js';
 import * as BANKS from './banks.js';
 import { colorPicker } from './colors.js';
+import { flowPicker } from './flow.js';
 
 const $ = (s) => document.querySelector(s);
 const laser = new Laser();
@@ -60,24 +61,28 @@ const saveMaster = () => localStorage.setItem('ol.master2', JSON.stringify(maste
 const MASTER_UI = [
   ['#mBright', 'brightness', (v) => v + '%'], ['#mSize', 'size', (v) => v + '%'],
   ['#mSpeed', 'speed', (v) => v + '%'], ['#mLength', 'length', (v) => '×' + v],
-  ['#mColor', 'colorSpeed', String], ['#mFlow', 'flow', String],
+  ['#mColor', 'colorSpeed', String],
 ];
 const masterPicker = colorPicker(master.color, (v) => {
   master.color = v ?? 0; saveMaster(); resendLook(); LIB.refreshAll(); TL.render();
 });
 $('#mColors').appendChild(masterPicker);
+const toFlow = () => { if (master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); LIB.refreshAll(); TL.render(); } };
+$('#mFlowPick').appendChild(flowPicker(master.flow, (n) => { master.flow = n; toFlow(); saveMaster(); resendLook(); }));
 for (const [sel, key, fmt] of MASTER_UI) {
   const el = $(sel), out = $(sel + 'V');
   el.value = master[key];
   out.textContent = fmt(master[key]);
+  // slow-changing color settings are only sent when you let go: every write blanks the laser briefly
+  const live = key !== 'colorSpeed';
   el.addEventListener('input', () => {
     master[key] = +el.value;
     out.textContent = fmt(master[key]);
-    // color speed and style only work in color flow mode, so moving them switches to flow
-    if ((key === 'colorSpeed' || key === 'flow') && master.color !== 'flow') { master.color = 'flow'; masterPicker.setValue('flow'); }
-    saveMaster();
-    if (key === 'length') { TL.render(); return; }
-    resendLook();
+    if (live) { saveMaster(); if (key === 'length') TL.render(); else resendLook(); }
+  });
+  el.addEventListener('change', () => {
+    if (live) return;
+    toFlow(); saveMaster(); resendLook();
   });
 }
 // master bar: always on top, compact while scrolled down

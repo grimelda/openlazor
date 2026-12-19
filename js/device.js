@@ -120,6 +120,7 @@ export class Laser extends EventTarget {
       this.char.addEventListener('characteristicvaluechanged', (e) => this._onNotify(e));
     }
     await this.char.startNotifications();
+    this._lastRun = null;
     await this.handshake();
     localStorage.setItem('ol.lastDevice', dev.id);
     this.dispatchEvent(new Event('connected'));
@@ -249,7 +250,12 @@ export class Laser extends EventTarget {
   playPreset(page, file) { return this.command(P.FN.PATTERN_LIBRARY, P.LIB_ACT.FRAME_PLAYING, P.payload.playPreset(page, file)); }
   /** Send run parameters (already final). Also updates the device color function when it changes. */
   async setRunParams(p) {
-    await this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, P.encodeRunParams(p));
+    // the laser blanks briefly on every run-parameter write, so never send the same values twice
+    const bytes = P.encodeRunParams(p), key = bytes.join(',');
+    if (key !== this._lastRun) {
+      await this.command(P.FN.MY_DEVICE, P.ACT.SET_RUN_PARAMETERS, bytes);
+      this._lastRun = key;
+    }
     if (p._colorFunc != null && this.setModel && this.setModel.colorFunc !== p._colorFunc) {
       await this.writeSetModel({ colorFunc: p._colorFunc });
     }

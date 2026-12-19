@@ -1,6 +1,7 @@
 // Step editor popup: duration and look of one step, shown live on the laser.
 // Every slider is active right away; ↺ puts a value back to "use master".
 import { colorPicker } from './colors.js';
+import { flowPicker } from './flow.js';
 
 const $ = (s) => document.querySelector(s);
 let ctx;
@@ -89,13 +90,14 @@ export function open(original, context) {
   // --- color: click several to combine; M = follow master ---
   const picker = colorPicker(item.look.color, (v) => { item.look.color = v ?? null; redraw(); changedLook(); }, { master: true });
   const flowRow = el('div', { className: 'edrow' });
-  const flow = el('input', { type: 'range', min: 8, max: 63, value: item.look.flow ?? 8 });
   const fspeed = el('input', { type: 'range', min: 8, max: 63, value: item.look.colorSpeed ?? 8 });
-  // moving a flow slider switches this step to color flow (the only mode where they work)
+  const fspeedV = el('span', { className: 'v', textContent: item.look.colorSpeed ?? 'master' });
+  // flow style and color speed switch this step to color flow (the only mode where they work)
   const toFlow = () => { if (item.look.color !== 'flow') { item.look.color = 'flow'; picker.setValue('flow'); redraw(); } };
-  flow.addEventListener('input', () => { item.look.flow = +flow.value; toFlow(); changedLook(); });
-  fspeed.addEventListener('input', () => { item.look.colorSpeed = +fspeed.value; toFlow(); changedLook(); });
-  flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed);
+  const flow = flowPicker(item.look.flow ?? 8, (n) => { item.look.flow = n; toFlow(); changedLook(); });
+  fspeed.addEventListener('input', () => { fspeedV.textContent = fspeed.value; });
+  fspeed.addEventListener('change', () => { item.look.colorSpeed = +fspeed.value; toFlow(); changedLook(); });   // on release: each write blanks the laser
+  flowRow.append(el('span', { textContent: 'Flow style' }), flow, el('span', { textContent: 'Color speed' }), fspeed, fspeedV);
   body.append(el('div', { className: 'edrow colors' }, el('span', { textContent: 'Color' }), picker), flowRow);
 
   // --- raw channels (effects) ---

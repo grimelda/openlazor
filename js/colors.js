@@ -22,7 +22,7 @@ const norm = (c) => (Array.isArray(c) ? (c.length === 0 ? 0 : c.length === 1 ? c
 /** What to send: colorMode (run parameter) and colorFunc (device setting, null = leave). */
 export function colorSpec(color) {
   const c = norm(color);
-  if (c === 'flow') return { mode: 'flow', func: null };
+  if (c === 'flow') return { mode: 'flow', func: 11 };   // all diodes, or the flow would be limited to an earlier mix
   if (Array.isArray(c)) {
     if (c.every((i) => [1, 3, 5, 7].includes(i))) return { mode: 0, func: 12 };
     const bits = c.reduce((a, i) => a | DIODES[i], 0);
